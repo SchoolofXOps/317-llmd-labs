@@ -12,8 +12,37 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Videos: code cards on 59 slides across M1 to M6. Where the narration names a manifest, a field, a command or
   a line of output, the real lines from the labs appear beside the diagram and the named line is picked out.
 
+- Videos for M7 (9 videos, about 29 minutes), with code cards on 13 slides. Catalog now lists 65 videos.
+- Videos: every new audio take is heard back (transcribed and compared with the script) and recorded again
+  when a sentence was said twice or dropped. `python3 -m pipeline.listen <unit>` runs the same check on
+  delivered audio; all M1 to M7 takes pass it.
+
 ### Changed
-- Videos: audio of `m4-components` video 01 recorded again (voice drift in the first take).
+- Videos: audio of `m4-components` video 01 recorded again, twice: first for voice drift, then because
+  the new take repeated a sentence at 0:42.
+
+### Fixed
+- Videos: the code card on M2 slide 22 pointed four lines too high after the deck embed was added to the
+  M2 deep dive. The catalog now records what each card showed, so a later edit is reported.
+
+## [0.3.0] - 2026-12-02
+
+### Added
+- **M8 Prefill/Decode Disaggregation:** lesson (with the embedded simulator), lab, 12-question quiz and deep dive. The real disaggregated path (llm-d routing sidecar v1.0.0, role-labelled pools, two router profiles) ran on the kind cluster; model, latencies and KV transfer are simulated. Checks 26/26, deep dive 23/23, teardown 14/14.
+- Measured (simulated seconds): on this fleet the split costs long prompts about 0.19 s at light load and lowers throughput at heavy load; short prompts overlap. The pages state when the split does not pay.
+- Lab assets in `labs/m8/`; sidecar image pinned by tag and digest.
+
+### Known issues
+- M8 decks are not built yet.
+
+## [0.2.1] - 2026-12-02
+
+### Added
+- M7 whiteboard decks: concept deck (46 slides) and deep-dive deck (8 slides).
+- Deep-dive decks are now embedded on the Deep Dive pages of M1–M7 and M15.
+
+### Fixed
+- M7 deep dive: token count in the eviction explanation now matches the captured output.
 
 ## [0.2.0] - 2026-12-02
 
@@ -22,7 +51,6 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Lab assets in `labs/m7/`.
 
 ### Known issues
-- M7 decks are not built yet.
 - `labs/opsmate-platform/policies/lib.sh` can leave a `kubectl port-forward` running; M7 uses its own fixed helper.
 - `precise-prefix.values.yaml` comment says the router block size must equal the pods'; it need not.
 

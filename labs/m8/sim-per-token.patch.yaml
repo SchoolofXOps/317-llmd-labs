@@ -1,0 +1,17 @@
+# Step 2 baseline: the three base sims become four AGGREGATED pods. Prefill and decode both run on the same pod.
+# The time to first token is now 50 ms + 3 ms for every prompt token (the same rule the prefill pods use in the
+# disaggregated fleet), instead of the fixed 200 ms of the base sims. All of it is SIMULATED.
+spec:
+  replicas: 4
+  template:
+    spec:
+      containers:
+        - name: sim
+          args:
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4
+            - --latency-calculator=per-token
+            - --prefill-overhead=50ms
+            - --prefill-time-per-token=3ms
+            - --inter-token-latency=20ms

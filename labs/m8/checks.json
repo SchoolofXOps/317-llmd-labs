@@ -1,0 +1,238 @@
+{
+  "checks": [
+    {
+      "id": "router-on-pd",
+      "describe": "The router runs the pd policy (two scheduling profiles)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/pd.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "router-ready",
+      "describe": "The Endpoint Picker Deployment has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "release-deployed",
+      "describe": "Helm release opsmate is deployed (not failed or pending)",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prefill-pool-ready",
+      "describe": "Two prefill pods are Ready (Step 3)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-prefill -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^2$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "decode-pool-ready",
+      "describe": "Two decode pods are Ready (Step 3)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-decode -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^2$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "decode-has-sidecar",
+      "describe": "Decode pods run the routing sidecar as a native sidecar in front of the simulator",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-decode -o json | jq -r '.spec.template.spec.initContainers[0] | \"\\(.name) \\(.restartPolicy) \\(.image | split(\"@\")[0])\"'",
+      "assert": {
+        "matches": "^routing-sidecar Always ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "roles-labelled",
+      "describe": "Exactly two running pods carry role prefill and two carry role decode, and no running pod in the pool lacks a role",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.deletionTimestamp == null and .status.phase == \"Running\") | (.metadata.labels[\"llm-d.ai/role\"] // \"none\")] | sort | join(\",\")'",
+      "assert": {
+        "matches": "^decode,decode,prefill,prefill$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "aggregated-pods-off",
+      "describe": "The aggregated sim Deployment is scaled to zero (Step 3)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.replicas}'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "loadclient-ready",
+      "describe": "The loadclient pod is Ready (the Teardown removes it)",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod loadclient -o jsonpath='{.status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-complete",
+      "describe": "Twelve run files exist (three each of aggregated-light, disagg-light, aggregated-heavy, disagg-heavy), none with a failed request",
+      "run": "(cd labs/m8/results && jq -s -r 'length, (map(.errors) | add)' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json disagg-light-1.json disagg-light-2.json disagg-light-3.json aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json 2>&1) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^12 0 $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-same-workload",
+      "describe": "Light runs: 120 requests, 6 workers, 16 output tokens, seed 7. Heavy runs: 160 requests, 24 workers, 64 output tokens, seed 7",
+      "run": "(cd labs/m8/results && jq -s -r 'map(\"\\(.requests)/\\(.workers)/\\(.max_tokens)/\\(.seed)\") | unique | join(\",\")' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json disagg-light-1.json disagg-light-2.json disagg-light-3.json 2>&1) && (cd labs/m8/results && jq -s -r 'map(\"\\(.requests)/\\(.workers)/\\(.max_tokens)/\\(.seed)\") | unique | join(\",\")' aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json 2>&1)",
+      "assert": {
+        "matches": "^120/6/16/7\\n160/24/64/7$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-right-fleet",
+      "describe": "Aggregated runs saw four pods with no role; split runs saw two prefill and two decode pods on the pd policy",
+      "run": "(cd labs/m8/results && jq -s -r 'map(.fleet | tostring) | unique | join(\";\")' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json 2>&1) && (cd labs/m8/results && jq -s -r 'map((.fleet | tostring) + .router_config) | unique | join(\";\")' disagg-light-1.json disagg-light-2.json disagg-light-3.json disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json 2>&1)",
+      "assert": {
+        "matches": "^\\{\"none\":4\\}\\n\\{\"decode\":2,\"prefill\":2\\}/config/pd.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "split-only-long",
+      "describe": "In every split run the number of requests split into prefill and decode equals the number of long prompts, so no short prompt was split",
+      "run": "(cd labs/m8/results && jq -s -r 'map(select(.split_into_prefill_and_decode == .long.n)) | length' disagg-light-1.json disagg-light-2.json disagg-light-3.json disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json 2>&1)",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "aggregated-never-split",
+      "describe": "Aggregated runs have no sidecar, so no split is counted",
+      "run": "(cd labs/m8/results && jq -s -r 'map(.split_into_prefill_and_decode) | unique | tostring' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json 2>&1)",
+      "assert": {
+        "matches": "^\\[null\\]$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "light-split-costs-long-ttft",
+      "describe": "Light mix: the median long-prompt time to first token of the split fleet is higher than the aggregated fleet's in every run (the two ranges do not overlap)",
+      "run": "cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | max' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json) $(jq -s '[.[].long.ttft_p50] | min' disagg-light-1.json disagg-light-2.json disagg-light-3.json)\" | awk '{print ($2 > $1) ? \"separate\" : \"overlap\"}'",
+      "assert": {
+        "matches": "^separate$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "light-short-unchanged",
+      "describe": "Light mix: the median short-prompt time to first token differs by less than 0.03 s between the fleets (short prompts are not split)",
+      "run": "cd labs/m8/results && echo \"$(jq -s '[.[].short.ttft_p50] | add / length' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json) $(jq -s '[.[].short.ttft_p50] | add / length' disagg-light-1.json disagg-light-2.json disagg-light-3.json)\" | awk '{d = $1 - $2; if (d < 0) d = -d; print (d < 0.03) ? \"close\" : \"apart\"}'",
+      "assert": {
+        "matches": "^close$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "heavy-split-costs-long-ttft",
+      "describe": "Heavy mix: the median long-prompt time to first token of the split fleet is higher than the aggregated fleet's in every run (the ranges do not overlap)",
+      "run": "cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | max' aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json) $(jq -s '[.[].long.ttft_p50] | min' disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json)\" | awk '{print ($2 > $1) ? \"separate\" : \"overlap\"}'",
+      "assert": {
+        "matches": "^separate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "heavy-split-lower-throughput",
+      "describe": "Heavy mix: the split fleet served fewer requests per second in every run (the ranges do not overlap)",
+      "run": "cd labs/m8/results && echo \"$(jq -s '[.[].requests_per_second] | min' aggregated-heavy-1.json aggregated-heavy-2.json aggregated-heavy-3.json) $(jq -s '[.[].requests_per_second] | max' disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json)\" | awk '{print ($1 > $2) ? \"separate\" : \"overlap\"}'",
+      "assert": {
+        "matches": "^separate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "trace-short-not-split",
+      "describe": "Step 6: the short prompt ran only the decode profile",
+      "run": "cat labs/m8/results/trace-short.txt",
+      "assert": {
+        "absent": "\"profile\": \"prefill\""
+      },
+      "weight": 1
+    },
+    {
+      "id": "trace-long-two-profiles",
+      "describe": "Step 6: the long prompt ran the decode profile first and then the prefill profile, on pods of different pools",
+      "run": "jq -R -s -r 'split(\"\\n\") | map(select(test(\"\\\"(profile|pod)\\\"\")) | gsub(\"[ \\\",]\"; \"\")) | join(\" \")' labs/m8/results/trace-long.txt",
+      "assert": {
+        "matches": "^profile:decode pod:sim-decode-[a-z0-9]+-[a-z0-9]+ profile:prefill pod:sim-prefill-[a-z0-9]+-[a-z0-9]+$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "trace-repeat-stays-local",
+      "describe": "Step 6: the second request with the same long prompt was not split (the decode pod already held it)",
+      "run": "cat labs/m8/results/trace-repeat-long.txt",
+      "assert": {
+        "absent": "\"profile\": \"prefill\""
+      },
+      "weight": 2
+    },
+    {
+      "id": "sweep-threshold",
+      "describe": "Step 7: the shortest prompt was never split and the longest was always split",
+      "run": "cat labs/m8/results/sweep.txt",
+      "assert": {
+        "matches": "^words[\\s\\S]*\\n6 .* 0 of 8 [\\s\\S]*\\n120 .* 8 of 8 "
+      },
+      "weight": 2
+    },
+    {
+      "id": "no-prefill-long-refused",
+      "describe": "Step 10: with no prefill pod, long prompts get HTTP 503 and short ones HTTP 200",
+      "run": "cat labs/m8/results/probe-no-prefill-short.txt labs/m8/results/probe-no-prefill-long.txt",
+      "assert": {
+        "matches": "4 requests: HTTP 200[\\s\\S]*4 requests: HTTP 503 \\(rejected-no-endpoints\\)"
+      },
+      "weight": 3
+    },
+    {
+      "id": "no-decode-all-refused",
+      "describe": "Step 10: with no decode pod, short and long prompts both get HTTP 503",
+      "run": "cat labs/m8/results/probe-no-decode-short.txt labs/m8/results/probe-no-decode-long.txt",
+      "assert": {
+        "matches": "4 requests: HTTP 503[\\s\\S]*4 requests: HTTP 503"
+      },
+      "weight": 3
+    },
+    {
+      "id": "roles-restored",
+      "describe": "Step 10: after each role came back, long prompts were served again",
+      "run": "cat labs/m8/results/probe-prefill-back.txt labs/m8/results/probe-decode-back.txt",
+      "assert": {
+        "matches": "4 requests: HTTP 200[\\s\\S]*4 requests: HTTP 200"
+      },
+      "weight": 2
+    },
+    {
+      "id": "no-helm-drift",
+      "describe": "Live objects equal what Helm rendered (no leftover manual edits)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    }
+  ]
+}

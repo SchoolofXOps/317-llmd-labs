@@ -1,0 +1,13 @@
+# Deep Dive: ask the routing sidecar for TRACE logging (level 5), which prints the request bodies it sends.
+spec:
+  template:
+    spec:
+      initContainers:
+        - name: routing-sidecar
+          args:
+            - --port=8000
+            - --model-server-port=8200
+            - --kv-connector=nixlv2
+            - --secure-serving=false
+            - --metrics-port=9100
+            - --zap-log-level=5

@@ -1,0 +1,130 @@
+{
+  "checks": [
+    {
+      "id": "td-policy-default",
+      "describe": "The router runs the chart's default policy (the start for M9)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is still Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-base-flags",
+      "describe": "The sims run their five base flags again (no per-token latency flags, fixed time to first token)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r 'length, (map(select(startswith(\"--time-to-first-token\") or startswith(\"--latency-calculator\"))) | join(\" \"))' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^5 --time-to-first-token=200ms $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-service-kept",
+      "describe": "The Service sim exists with three endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-role-pools",
+      "describe": "The prefill and decode Deployments are gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy -o name",
+      "assert": {
+        "absent": "sim-prefill"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-decode-pool",
+      "describe": "No decode Deployment is left",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy -o name",
+      "assert": {
+        "absent": "sim-decode"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-only-base-pods",
+      "describe": "Only the three base sim pods carry app=sim (no pod with a role label)",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.deletionTimestamp == null) | (.metadata.labels[\"llm-d.ai/role\"] // \"none\")] | join(\",\")'",
+      "assert": {
+        "matches": "^none,none,none$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-loadclient",
+      "describe": "The lab-only loadclient pod is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-m3-results-clean",
+      "describe": "The M3 results folder holds no M6, M7 or M8 run files",
+      "run": "ls labs/m3/results",
+      "assert": {
+        "absent": "-a-"
+      },
+      "weight": 1
+    }
+  ]
+}

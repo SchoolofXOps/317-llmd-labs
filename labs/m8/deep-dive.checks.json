@@ -1,0 +1,211 @@
+{
+  "checks": [
+    {
+      "id": "dd-router-on-pd",
+      "describe": "The platform is in the lab's end state: the router runs the pd policy",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/pd.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-pools-ready",
+      "describe": "Two prefill and two decode pods are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-prefill sim-decode -o jsonpath='{.items[*].status.readyReplicas}'",
+      "assert": {
+        "matches": "^2 2$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-aggregated-off",
+      "describe": "No aggregated pod is running (Part 7 scaled it back to zero)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.replicas}'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-transfer-restored",
+      "describe": "Both pools use the lab's KV transfer time (500 microseconds per token)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-prefill sim-decode -o json | jq -r '[.items[].spec.template.spec.containers[0].args[] | select(startswith(\"--kv-cache-transfer\"))] | unique | join(\" \")'",
+      "assert": {
+        "matches": "^--kv-cache-transfer-time-per-token=500us$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-sidecar-log-level-normal",
+      "describe": "The sidecar is back at its normal logging (level 4, not TRACE)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-decode -o jsonpath='{.spec.template.spec.initContainers[0].args}' | jq -r 'map(select(startswith(\"--zap-log-level\"))) | join(\" \")'",
+      "assert": {
+        "matches": "^--zap-log-level=4$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-revision-labels",
+      "describe": "No pod carries a DisaggregatedSet label any more",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l disaggregatedset.x-k8s.io/revision -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-wire",
+      "describe": "Part 1: the sidecar's prefill request carried max_tokens 1 and do_remote_decode, and its decode request carried do_remote_prefill",
+      "run": "cat labs/m8/results/dd-wire.txt",
+      "assert": {
+        "matches": "\"do_remote_decode\":true[\\s\\S]*\"max_tokens\":1[\\s\\S]*\"do_remote_prefill\":true"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-dead-prefiller",
+      "describe": "Part 2: a prefill target that cannot answer gives HTTP 502 twice, and the request without the header gives HTTP 200",
+      "run": "cat labs/m8/results/dd-dead-prefiller.txt",
+      "assert": {
+        "matches": "HTTP 502[\\s\\S]*HTTP 502[\\s\\S]*HTTP 200[\\s\\S]*prefill returned 502"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-always-runs",
+      "describe": "Part 3: three runs with the always-split policy, every one of the 120 requests split",
+      "run": "(cd labs/m8/results && jq -s -r 'map(select(.split_into_prefill_and_decode == 120 and .errors == 0 and .router_config == \"/config/pd-always.yaml\")) | length' dd-always-light-1.json dd-always-light-2.json dd-always-light-3.json 2>&1)",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-always-short-costs-more",
+      "describe": "Part 3: short prompts are slower when every request is split than with the threshold policy (ranges do not overlap)",
+      "run": "(cd labs/m8/results && echo \"$(jq -s '[.[].short.ttft_p50] | max' disagg-light-1.json disagg-light-2.json disagg-light-3.json) $(jq -s '[.[].short.ttft_p50] | min' dd-always-light-1.json dd-always-light-2.json dd-always-light-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}')",
+      "assert": {
+        "matches": "^separate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-transfer-runs",
+      "describe": "Part 4: six runs, three at 100 microseconds and three at 3 milliseconds, no failed request, on the pd policy",
+      "run": "(cd labs/m8/results && jq -s -r 'map(select(.errors == 0 and .router_config == \"/config/pd.yaml\" and .split_into_prefill_and_decode == 63)) | length' dd-transfer100us-1.json dd-transfer100us-2.json dd-transfer100us-3.json dd-transfer3ms-1.json dd-transfer3ms-2.json dd-transfer3ms-3.json 2>&1)",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-transfer-ordered",
+      "describe": "Part 4: long-prompt TTFT rises with the transfer time: 100 us < 500 us (lab) < 3 ms, ranges apart",
+      "run": "( (cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | max' dd-transfer100us-1.json dd-transfer100us-2.json dd-transfer100us-3.json) $(jq -s '[.[].long.ttft_p50] | min' disagg-light-1.json disagg-light-2.json disagg-light-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}') ; (cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | max' disagg-light-1.json disagg-light-2.json disagg-light-3.json) $(jq -s '[.[].long.ttft_p50] | min' dd-transfer3ms-1.json dd-transfer3ms-2.json dd-transfer3ms-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}') ) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^separate separate $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-transfer-formula",
+      "describe": "Part 4: at 100 us the split fleet's long TTFT is within 0.02 s of the aggregated median plus 370 tokens x 100 us",
+      "run": "cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | add / length' aggregated-light-1.json aggregated-light-2.json aggregated-light-3.json) $(jq -s '[.[].long.ttft_p50] | add / length' dd-transfer100us-1.json dd-transfer100us-2.json dd-transfer100us-3.json) $(jq -s '[.[].long.mean_prompt_tokens] | add / length' dd-transfer100us-1.json dd-transfer100us-2.json dd-transfer100us-3.json)\" | awk '{d = $2 - ($1 + $3 * 0.0001); if (d < 0) d = -d; print (d < 0.02) ? \"matches\" : \"apart\"}'",
+      "assert": {
+        "matches": "^matches$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-ratio-runs",
+      "describe": "Part 5: six heavy runs, three on one prefill + three decode pods and three on three prefill + one decode, none failed",
+      "run": "( (cd labs/m8/results && jq -s -r 'map(select(.errors == 0 and .fleet == {\"decode\":3,\"prefill\":1})) | length' dd-1p3d-1.json dd-1p3d-2.json dd-1p3d-3.json 2>&1) ; (cd labs/m8/results && jq -s -r 'map(select(.errors == 0 and .fleet == {\"decode\":1,\"prefill\":3})) | length' dd-3p1d-1.json dd-3p1d-2.json dd-3p1d-3.json 2>&1) ) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^3 3 $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-ratio-trade",
+      "describe": "Part 5: with one prefill pod long prompts wait longer than at 2/2 and short prompts wait less (ranges apart); with one decode pod throughput is lower than at 2/2 (ranges apart)",
+      "run": "( (cd labs/m8/results && echo \"$(jq -s '[.[].long.ttft_p50] | max' disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json) $(jq -s '[.[].long.ttft_p50] | min' dd-1p3d-1.json dd-1p3d-2.json dd-1p3d-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}') ; (cd labs/m8/results && echo \"$(jq -s '[.[].short.ttft_p50] | max' dd-1p3d-1.json dd-1p3d-2.json dd-1p3d-3.json) $(jq -s '[.[].short.ttft_p50] | min' disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}') ; (cd labs/m8/results && echo \"$(jq -s '[.[].requests_per_second] | max' dd-3p1d-1.json dd-3p1d-2.json dd-3p1d-3.json) $(jq -s '[.[].requests_per_second] | min' disagg-heavy-1.json disagg-heavy-2.json disagg-heavy-3.json)\" | awk '{print ($1 < $2) ? \"separate\" : \"overlap\"}') ) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^separate separate separate $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-pairs-screener",
+      "describe": "Part 6: with the screener all 16 requests paired pods of the same revision",
+      "run": "cat labs/m8/results/dd-pairs-screener.txt",
+      "assert": {
+        "matches": "same revision on both: 16\\ndifferent revisions:   0"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-pairs-no-screener-ran",
+      "describe": "Part 6: the same 16 requests were run without the screener (the count of mixed pairs depends on your run)",
+      "run": "cat labs/m8/results/dd-pairs-no-screener.txt",
+      "assert": {
+        "matches": "requests with a prefill pod: 16"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-pairs-lost-b",
+      "describe": "Part 6: when rev-b had no prefill pod, all 16 requests used rev-a and none were refused",
+      "run": "cat labs/m8/results/dd-pairs-lost-b.txt",
+      "assert": {
+        "matches": "requests with a prefill pod: 16\\nsame revision on both: 16[\\s\\S]*decode pods by revision: rev-a=16$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-silent",
+      "describe": "Part 7: the router picked a prefill pod for every request, but the prefill pods prefilled fewer of them",
+      "run": "awk '/router picked/ {n=$8} /actually prefilled/ {m=$6} END {print (m < n) ? \"gap\" : \"no gap\"}' labs/m8/results/dd-silent.txt",
+      "assert": {
+        "matches": "^gap$"
+      },
+      "weight": 3
+    }
+  ]
+}
