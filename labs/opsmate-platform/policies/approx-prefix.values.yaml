@@ -1,0 +1,22 @@
+# Policy "approx-prefix": prefix-cache routing WITHOUT any events from the model servers.
+# The router remembers which pod it sent each prompt prefix to (an in-memory guess) and
+# prefers that pod again. No tokenizer service needed. Cheap, but it cannot see evictions.
+router:
+  epp:
+    pluginsConfigFile: approx-prefix.yaml
+    pluginsCustomConfig:
+      approx-prefix.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: approx-prefix-cache-producer
+          parameters:
+            blockSizeTokens: 16
+        - type: prefix-cache-scorer
+        - type: max-score-picker
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: prefix-cache-scorer
+            weight: 10
+          - pluginRef: max-score-picker

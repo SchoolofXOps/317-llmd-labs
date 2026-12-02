@@ -1,0 +1,14 @@
+# Plain ClusterIP Service in front of the sim pods. Used in the first lab only;
+# once the router is installed, traffic goes through the gateway instead.
+apiVersion: v1
+kind: Service
+metadata:
+  name: sim
+  namespace: opsmate
+  labels:
+    app: sim
+spec:
+  selector:
+    app: sim
+  ports:
+    - {name: http, port: 8000, targetPort: 8000}

@@ -1,0 +1,10 @@
+# One-node kind cluster for the OpsMate platform labs.
+# No extraPortMappings on purpose: you reach everything with `kubectl port-forward`,
+# so nothing is exposed on your laptop's network and ports never clash.
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: opsmate
+nodes:
+  - role: control-plane
+    # Pinned by digest so every learner gets the same Kubernetes (v1.37.0, arm64+amd64 index).
+    image: kindest/node:v1.37.0@sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5

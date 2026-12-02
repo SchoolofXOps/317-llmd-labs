@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Router X-Ray</title>
+<style>
+:root{--bg:#0b1220;--panel:#111b30;--panel2:#16233f;--line:#25365a;--tx:#dbe6fb;--mut:#9bb0d6;--acc:#4fa3ff;--acc2:#b48cff;--ok:#3ecf8e;--warn:#f5b84a;--bad:#ff7b7b}
+*{box-sizing:border-box}
+html{font-size:clamp(13px,0.4vw + 10.5px,16px)}
+html,body{margin:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:1rem;line-height:1.4}
+#app{max-width:96rem;margin:0 auto;padding:.6rem .8rem 1.2rem;display:flex;flex-direction:column;gap:.55rem}
+header{display:flex;align-items:center;gap:.8rem;flex-wrap:wrap}
+header h1{font-size:1.15rem;margin:0;font-weight:650}
+header .sub{color:var(--mut);font-size:.82rem}
+#conn{margin-left:auto;display:flex;flex-wrap:wrap;max-width:100%;align-items:center;gap:.4rem;font-size:.8rem;color:var(--mut)}
+#conn i{width:.65rem;height:.65rem;border-radius:50%;background:var(--ok);display:inline-block}
+#conn.retry i{background:var(--warn)}#conn.down i{background:var(--bad)}
+@media (prefers-reduced-motion:no-preference){#conn.live i{animation:pulse 2s ease-in-out infinite}}
+@keyframes pulse{50%{opacity:.45}}
+code,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.88em}
+button,summary,label{cursor:pointer}
+button{background:var(--panel2);color:var(--tx);border:1px solid var(--line);border-radius:.4rem;padding:.3rem .7rem;font:inherit;font-size:.85rem}
+button:hover{border-color:var(--acc);background:#1b2c52}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+#tabs{display:flex;gap:.35rem;border-bottom:1px solid var(--line);flex-wrap:wrap}
+#tabs button{border-bottom:none;border-radius:.4rem .4rem 0 0;padding:.4rem .9rem;background:transparent;color:var(--mut)}
+#tabs button[aria-selected=true]{background:var(--panel);color:var(--tx);border-color:var(--acc);font-weight:650}
+#tabs .mod{font-size:.7rem;color:var(--acc2);margin-left:.4rem;font-family:ui-monospace,Menlo,monospace}
+#status{display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.4rem}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.35rem .55rem;font-size:.82rem;cursor:default}
+.card b{display:block;font-size:.7rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);font-weight:600}
+.ok{color:var(--ok)}.warn{color:var(--warn)}.bad{color:var(--bad)}.mut{color:var(--mut)}
+.banner{border:1px solid var(--line);border-left:.3rem solid var(--warn);background:#2a2410;border-radius:.4rem;padding:.4rem .6rem;font-size:.88rem}
+.banner.bad{border-left-color:var(--bad);background:#2d1618;color:var(--tx)}
+.banner.info{border-left-color:var(--acc);background:var(--panel)}
+#banners{display:flex;flex-direction:column;gap:.35rem}
+.grid{display:grid;grid-template-columns:clamp(16rem,24vw,24rem) 1fr;gap:.55rem;align-items:start}
+@media (max-width:820px){.grid{grid-template-columns:1fr}}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:.4rem;padding:.5rem .6rem;min-width:0}
+.panel h2{font-size:.72rem;letter-spacing:.06em;text-transform:uppercase;color:var(--mut);margin:.1rem 0 .4rem;font-weight:600}
+.note{font-size:.84rem;color:var(--mut);margin:.2rem 0}
+.note code{color:var(--tx)}
+.dist{display:grid;grid-template-columns:minmax(6rem,1fr) 3fr 3.2rem;gap:.4rem;align-items:center;font-size:.8rem;margin:.25rem 0}
+.bar{height:.7rem;background:#0a1020;border-radius:.3rem;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--acc)}
+.num{text-align:right;font-family:ui-monospace,Menlo,monospace}
+.tw{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.82rem}
+th{color:var(--mut);font-weight:600;text-align:left;padding:.25rem .4rem;border-bottom:1px solid var(--line);font-size:.74rem;vertical-align:bottom}
+td{padding:.3rem .4rem;border-bottom:1px solid #1a2a48;vertical-align:top}
+td.n,th.n{text-align:right;font-family:ui-monospace,Menlo,monospace}
+td small,th small{display:block;color:var(--mut);font-size:.72rem;font-weight:400}
+tr.win td{background:#12332a}
+tr.win td:first-child{border-left:.25rem solid var(--ok)}
+tr.gone td{color:var(--mut)}
+.chip{display:inline-block;border:1px solid var(--line);border-radius:.3rem;padding:0 .35rem;margin-right:.25rem;font-size:.72rem;color:var(--mut)}
+.chip.win{border-color:var(--ok);color:var(--ok)}.chip.out{border-color:var(--warn);color:var(--warn)}.chip.now{border-color:var(--acc2);color:var(--acc2)}
+.list{display:flex;flex-direction:column;gap:.2rem;max-height:32rem;overflow:auto}
+.list button{display:flex;gap:.5rem;justify-content:space-between;text-align:left;width:100%;font-size:.78rem;background:var(--panel2)}
+.list button[aria-current=true]{border-color:var(--acc);background:#1b2c52}
+.list .rid{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pods{display:flex;flex-wrap:wrap;gap:.3rem;margin:.15rem 0}
+.pods span.p{border:1px solid var(--line);border-radius:.3rem;padding:.05rem .4rem;font-family:ui-monospace,Menlo,monospace;font-size:.78rem;background:var(--panel2)}
+.pods span.p.x{text-decoration:line-through;color:var(--mut);border-style:dashed}
+.step{margin:.4rem 0}
+.step b{font-size:.74rem;letter-spacing:.05em;text-transform:uppercase;color:var(--mut);font-weight:600;display:block}
+.empty{color:var(--mut);padding:.8rem .2rem;font-size:.9rem}
+footer{font-size:.74rem;color:var(--mut);line-height:1.35}
+label.ctl{display:flex;align-items:center;gap:.4rem;font-size:.8rem;color:var(--mut);margin-bottom:.4rem}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <h1>Router X-Ray</h1>
+    <span class="sub">your real <code>opsmate</code> cluster, read-only</span>
+    <span id="conn" class="retry" role="status" aria-live="polite"><i></i><span id="connText">connecting</span></span>
+  </header>
+  <div id="tabs" role="tablist" aria-label="Views"></div>
+  <div id="banners" aria-live="polite"></div>
+  <div id="status"></div>
+  <main id="panel" role="tabpanel" tabindex="-1"></main>
+  <footer>
+    Everything here is read from your cluster: the Gateway, InferencePool and router Deployment, the router log (verbosity 4) and the sim pods' metrics.
+    This page sends no requests and changes nothing. The sim pods simulate model latency, so any timing in the course is simulated.
+    Close this page and stop the tool (Ctrl-C) during measured comparison runs; while a page is open the tool reads the cluster every 2 seconds.
+  </footer>
+</div>
+<script>
+'use strict';
+// ---------------------------------------------------------------- tiny DOM helpers (text only: cluster data never reaches innerHTML)
+function h(tag, props){
+  const e = document.createElement(tag);
+  if (props) for (const k in props){
+    const v = props[k];
+    if (v === null || v === undefined || v === false) continue;
+    if (k === 'class') e.className = v; else if (k === 'text') e.textContent = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v === true ? '' : String(v));
+  }
+  for (let i = 2; i < arguments.length; i++) add(e, arguments[i]);
+  return e;
+}
+function add(e, c){
+  if (c === null || c === undefined || c === false) return;
+  if (Array.isArray(c)) c.forEach(x => add(e, x));
+  else e.appendChild(c instanceof Node ? c : document.createTextNode(String(c)));
+}
+function clear(e){ while (e.firstChild) e.removeChild(e.firstChild); }
+const $ = id => document.getElementById(id);
+
+function fmt(n){ if (n === null || n === undefined) return null; return String(Number(Number(n).toFixed(6))); }
+function tm(ts){
+  if (!ts) return '';
+  const d = new Date(ts); if (isNaN(d)) return String(ts).slice(0, 23);
+  const p = (x, l) => String(x).padStart(l || 2, '0');
+  return p(d.getHours()) + ':' + p(d.getMinutes()) + ':' + p(d.getSeconds()) + '.' + p(d.getMilliseconds(), 3);
+}
+function pill(txt, cls){ return h('span', {class: 'chip ' + (cls || ''), text: txt}); }
+function tf(v){ return v === 'True' ? h('span', {class: 'ok', text: 'True'}) : v === 'False' ? h('span', {class: 'bad', text: 'False'}) : h('span', {class: 'mut', text: v || 'unknown'}); }
+
+// ---------------------------------------------------------------- shared state and the render-when-changed helper
+const ui = {view: 'picks', sel: null, follow: true, snap: null, lastOk: 0, fails: 0};
+const sigs = {};
+function renderIfChanged(name, sig, container, build){
+  const s = JSON.stringify(sig);
+  if (sigs[name] === s) return;
+  sigs[name] = s;
+  const a = document.activeElement;
+  const fk = a && container.contains(a) ? a.getAttribute('data-k') : null;
+  const sc = []; container.querySelectorAll('.list,.tw').forEach(x => sc.push(x.scrollTop + ',' + x.scrollLeft));
+  clear(container); add(container, build());
+  let i = 0; container.querySelectorAll('.list,.tw').forEach(x => { const p = (sc[i++] || '0,0').split(','); x.scrollTop = +p[0]; x.scrollLeft = +p[1]; });
+  if (fk){ const t = container.querySelector('[data-k="' + CSS.escape(fk) + '"]'); if (t) t.focus(); }
+}
+
+// ---------------------------------------------------------------- views. To add a view: push {id,label,module,build,update} onto VIEWS.
+const VIEWS = [];
+
+// ===== M5: Picks
+VIEWS.push({
+  id: 'picks', label: 'Picks', module: 'M5', query: 'picks',
+  build(root){
+    root.appendChild(h('div', {class: 'panel'},
+      h('p', {class: 'note'}, 'This view only watches. It sends no requests. Create traffic with the lab commands, for example ',
+        h('code', {text: 'bash labs/m5/ask.sh my-test-1'}),
+        ' in another terminal, then find ', h('code', {text: 'my-test-1'}),
+        ' below. The pod here comes from the router log; it should match the X-Inference-Pod header that ask.sh prints.')));
+    root.appendChild(h('div', {class: 'grid', style: null}, h('div', {class: 'panel', id: 'pk-counts'}), h('div', {class: 'panel', id: 'pk-list'})));
+  },
+  update(s){
+    const ds = (s.decisions || []).filter(d => d.chosen);
+    const win = ds.slice(-200);
+    const counts = {};
+    ((s.state && s.state.sims.pods) || []).forEach(p => { counts[p.name] = counts[p.name] || 0; });
+    win.forEach(d => { counts[d.chosen] = (counts[d.chosen] || 0) + 1; });
+    const live = new Set(((s.state && s.state.sims.pods) || []).filter(p => !p.deleting).map(p => p.name));
+    const max = Math.max(1, ...Object.values(counts));
+    renderIfChanged('pk-counts', [counts, [...live], win.length], $('pk-counts'), () => {
+      const names = Object.keys(counts).sort();
+      return [h('h2', {text: 'Requests per pod'}),
+        h('p', {class: 'note', text: 'Counted over the ' + win.length + ' most recent decisions in the router log (a window, not a lifetime total).'}),
+        names.length ? names.map(n => h('div', {class: 'dist'},
+          h('span', {class: 'mono', text: n + (live.has(n) ? '' : ' (gone)')}),
+          h('div', {class: 'bar', role: 'img', 'aria-label': n + ' ' + counts[n]}, h('i', {style: 'width:' + (100 * counts[n] / max) + '%'})),
+          h('span', {class: 'num', text: counts[n]}))) : h('div', {class: 'empty', text: 'No pods yet.'})];
+    });
+    const rows = win.slice().reverse().slice(0, 100);
+    renderIfChanged('pk-list', [rows.map(d => [d.key, d.chosen, d.policy]), s.decision_total], $('pk-list'), () => {
+      if (!rows.length) return [h('h2', {text: 'Recent requests'}), h('div', {class: 'empty', text: 'No routing decisions in the router log yet. Send a request with the lab commands and it will appear here within a couple of seconds.'})];
+      return [h('h2', {text: 'Recent requests (newest first)'}),
+        h('div', {class: 'tw'}, h('table', null,
+          h('thead', null, h('tr', null, h('th', {text: 'Time'}), h('th', {text: 'Request ID'}), h('th', {text: 'Chosen pod'}), h('th', {class: 'n', text: 'Candidates'}), h('th', {text: 'Policy'}), h('th', {text: ''}))),
+          h('tbody', null, rows.map(d => h('tr', null,
+            h('td', {class: 'mono', text: tm(d.ts)}), h('td', {class: 'mono', text: d.request_id || '(no id)'}),
+            h('td', {class: 'mono', text: d.chosen}),
+            h('td', {class: 'n', text: (d.remaining === null || d.remaining === undefined ? '?' : d.remaining) + ' of ' + d.before}),
+            h('td', {text: d.policy || '?'}),
+            h('td', null, h('button', {'data-k': 'go-' + d.key, onclick: () => { ui.sel = d.key; ui.follow = false; selectView('scores'); }, text: 'Scores'}))))))) ];
+    });
+  }
+});
+
+// ===== M6: Scores
+const CHECK_TEXT = {
+  match: ['ok', 'The weights above, applied to the raw scores, give exactly the totals the router logged.'],
+  mismatch: ['bad', 'The weights above do NOT reproduce the totals the router logged. The router may have loaded a different config than the one shown (it reads its config file only at start-up).'],
+  incomplete: ['warn', 'At least one raw score is missing from the log, so a total cannot be rebuilt for every pod. The router\'s own total is shown; nothing is filled in.'],
+  unknown: ['warn', 'The weights could not be read for this router, so only the raw scores and the router\'s own totals are shown.'],
+  no_scorers: ['mut', '']
+};
+const DIFF_TEXT = {
+  from_earlier_router: 'This decision was made by an earlier router pod that is no longer running. The weights are the config that router had when this tool first saw it.',
+  configmap_changed_since_seen: 'The router ConfigMap has changed since this tool read it. The running router only reads its config at start-up, so it may still use the older text shown here.',
+  configmap_newer_than_router_start: 'The ConfigMap was last changed after this router started. The router reads its config only at start-up, so it may be running an older config than the one shown.',
+  no_snapshot: 'This tool did not see the router start, so it cannot say which config text that router loaded.'
+};
+VIEWS.push({
+  id: 'scores', label: 'Scores', module: 'M6', query: 'scores',
+  build(root){
+    root.appendChild(h('div', {class: 'grid'},
+      h('div', {class: 'panel'}, h('h2', {text: 'Decisions'}),
+        h('label', {class: 'ctl'}, h('input', {type: 'checkbox', id: 'sc-follow', checked: true, onchange: e => { ui.follow = e.target.checked; if (ui.follow) ui.sel = null; }}), 'Follow the latest decision'),
+        h('div', {id: 'sc-list'})),
+      h('div', {class: 'panel', id: 'sc-detail'})));
+  },
+  update(s){
+    const fol = $('sc-follow'); if (fol) fol.checked = ui.follow;
+    const ds = (s.decisions || []).slice().reverse().slice(0, 150);
+    const selKey = (s.selected && s.selected.key) || null;
+    renderIfChanged('sc-list', [ds.map(d => [d.key, d.chosen, d.complete]), selKey], $('sc-list'), () => {
+      if (!ds.length) return h('div', {class: 'empty', text: 'No routing decisions in the router log yet.'});
+      return h('div', {class: 'list'}, ds.map(d => h('button', {'data-k': 'sel-' + d.key, 'aria-current': d.key === selKey ? 'true' : null,
+        onclick: () => { ui.sel = d.key; ui.follow = false; poll(true); }},
+        h('span', {class: 'rid mono', text: d.request_id || '(no id)'}), h('span', {class: 'mut mono', text: tm(d.ts)}))));
+    });
+    const x = s.selected;
+    const nowMap = s.pods_now || {};
+    renderIfChanged('sc-detail', [x, nowMap, (s.state && s.state.router.policy)], $('sc-detail'), () => detail(x, nowMap, s));
+  }
+});
+
+function detail(x, now, s){
+  if (!x) return [h('h2', {text: 'Scores for one decision'}), h('div', {class: 'empty', text: 'Waiting for a routing decision. Send a request with bash labs/m5/ask.sh and it shows up here.'})];
+  if (x.missing) return [h('h2', {text: 'Scores for one decision'}), h('div', {class: 'empty', text: 'That decision is not in the tool\'s memory any more (the router log rotated, or the tool was restarted). Pick another one.'})];
+  const e = x.explain, out = [];
+  out.push(h('h2', {text: 'Scores for one decision'}));
+  out.push(h('div', null, h('b', {class: 'mono', text: x.request_id || '(no request id)'}), h('span', {class: 'mut', text: '  at ' + tm(x.ts) + '  '}),
+    pill('policy: ' + (x.policy || '?')), x.config_file ? pill('config file: ' + x.config_file) : null, pill('picker: ' + (x.picker || '?')),
+    x.is_latest ? pill('latest') : null));
+  const curPol = s.state && s.state.router.policy;
+  if (curPol && x.policy && curPol !== x.policy) out.push(h('p', {class: 'note warn', text: 'The router now runs policy "' + curPol + '". This decision was made under "' + x.policy + '".'}));
+  if (!x.complete) out.push(h('p', {class: 'note warn', text: 'This decision is incomplete in the log (it was cut off, rotated, or is still being made). Missing parts are shown as "no data".'}));
+
+  out.push(h('div', {class: 'step'}, h('b', {text: '1. Candidates before the filter'}),
+    h('div', {class: 'pods'}, e.before.length ? e.before.map(p => h('span', {class: 'p', text: p})) : h('span', {class: 'mut', text: 'no data'}))));
+  out.push(h('div', {class: 'step'}, h('b', {text: '2. After the filter' + (x.filters && x.filters.length ? ' (' + x.filters.join(', ') + ')' : '')}),
+    h('div', {class: 'pods'}, e.before.map(p => h('span', {class: 'p' + (e.after.includes(p) ? '' : ' x'), text: p})),
+      e.filtered_out.length ? pill(e.filtered_out.length + ' removed: not passed on to the scorers', 'out') : pill('none removed')),
+    h('p', {class: 'note', text: (x.remaining === null || x.remaining === undefined ? 'The log has no remaining count for this decision.' : 'The router logged ' + x.remaining + ' pod(s) remaining.')})));
+
+  const none = !e.scorers.length;
+  out.push(h('div', {class: 'step'}, h('b', {text: none ? '3. Scorers: none in this policy, so there is nothing to add up' : '3. Raw score x weight, per scorer. Total = sum of (score clamped to 0 to 1) x weight; it is not divided by the sum of the weights.'}),
+    h('div', {class: 'tw'}, h('table', null,
+      h('thead', null, h('tr', null, h('th', {text: 'Pod'}),
+        e.scorers.map(sc => h('th', {class: 'n'}, sc.name, h('small', {text: 'weight ' + (sc.weight === null ? 'unknown' : fmt(sc.weight))}))),
+        none ? null : [h('th', {class: 'n'}, 'Total', h('small', {text: 'rebuilt from the cells'})), h('th', {class: 'n'}, 'Router\'s total', h('small', {text: 'as logged'}))],
+        h('th', null, 'Live ', pill('now', 'now'), h('small', {text: 'not what the router saw'})))),
+      h('tbody', null, e.rows.map(r => {
+        const n = now[r.pod];
+        const nowTxt = n ? 'waiting ' + (n.waiting === null ? '?' : fmt(n.waiting)) + ', running ' + (n.running === null ? '?' : fmt(n.running)) : 'no data';
+        if (!r.kept) return h('tr', {class: 'gone'}, h('td', null, h('span', {class: 'mono', text: r.pod}), h('small', {text: 'removed by the filter'})),
+          none ? null : h('td', {colspan: e.scorers.length + 2, text: 'not scored'}), h('td', {class: 'mono', text: nowTxt}));
+        return h('tr', {class: r.chosen ? 'win' : ''},
+          h('td', null, h('span', {class: 'mono', text: r.pod}), r.chosen ? h('small', null, pill('chosen', 'win')) : null,
+            r.in_flight_tokens !== null && r.in_flight_tokens !== undefined ? h('small', {text: 'tokens in flight when scored: ' + fmt(r.in_flight_tokens)}) : null),
+          e.scorers.map(sc => { const c = r.cells[sc.name];
+            if (c.raw === null) return h('td', {class: 'n mut', text: 'no data'});
+            return h('td', {class: 'n'}, fmt(c.raw) + (c.clamped !== c.raw ? ' (clamped ' + fmt(c.clamped) + ')' : ''),
+              h('small', {text: c.weight === null ? 'x ? = ?' : 'x ' + fmt(c.weight) + ' = ' + fmt(c.weighted)})); }),
+          none ? null : [h('td', {class: 'n', text: r.total_calc === null ? 'no data' : fmt(r.total_calc)}),
+            h('td', {class: 'n', text: r.total_logged === null || r.total_logged === undefined ? 'no data' : fmt(r.total_logged)})],
+          h('td', {class: 'mono', text: nowTxt}));
+      }))))));
+  const ct = CHECK_TEXT[e.check];
+  if (ct && ct[1]) out.push(h('p', {class: 'note ' + ct[0], text: ct[1]}));
+  out.push(h('div', {class: 'step'}, h('b', {text: '4. Pick'}),
+    h('p', {class: 'note', text: e.chosen ? 'The ' + (e.picker || 'picker') + ' chose ' + e.chosen + '.' : 'The log has no chosen pod for this decision (no data).'}),
+    e.tie && none ? h('p', {class: 'note', text: 'With no scorers every remaining pod is equally good, so the ' + (e.tie.picker || 'picker') + ' picks one at random. Which pod it chose says nothing about load.'}) : null,
+    e.tie && !none ? h('p', {class: 'note warn', text: 'Tie: ' + e.tie.tied.length + ' pods have the highest total (' + e.tie.tied.join(', ') + '). ' +
+      (e.tie.rotates ? 'max-score-picker rotates through tied pods, so the pod it chose here says nothing about the scores.' : 'The picker (' + (e.tie.picker || '?') + ') breaks the tie on its own, so the pod it chose here says nothing about the scores.')}) : null));
+  out.push(h('p', {class: 'note'},
+    'Weights: read from the ConfigMap key ', h('code', {text: x.config_file || '?'}), ' (the file the router\'s --config-file flag points to), as it was when this tool first saw router pod ',
+    h('code', {text: x.source || '?'}), '. ', x.config_found ? '' : 'That config could not be read or parsed. '));
+  (x.may_differ || []).forEach(k => out.push(h('p', {class: 'note warn', text: DIFF_TEXT[k] || k})));
+  out.push(h('p', {class: 'note', text: 'The "now" column reads each sim pod\'s current queue through the Kubernetes API. It describes the pool at this moment, not at the moment the router decided.'}));
+  return out;
+}
+
+// ---------------------------------------------------------------- shell: tabs, status, banners, polling
+function buildTabs(){
+  const t = $('tabs'); clear(t);
+  VIEWS.forEach((v, i) => {
+    const b = h('button', {role: 'tab', id: 'tab-' + v.id, 'aria-selected': v.id === ui.view ? 'true' : 'false', 'aria-controls': 'panel', tabindex: v.id === ui.view ? '0' : '-1',
+      onclick: () => selectView(v.id)}, v.label, h('span', {class: 'mod', text: v.module}));
+    b.addEventListener('keydown', ev => {
+      const k = ev.key; let j = null;
+      if (k === 'ArrowRight') j = (i + 1) % VIEWS.length; else if (k === 'ArrowLeft') j = (i + VIEWS.length - 1) % VIEWS.length;
+      else if (k === 'Home') j = 0; else if (k === 'End') j = VIEWS.length - 1;
+      if (j !== null){ ev.preventDefault(); selectView(VIEWS[j].id); $('tab-' + VIEWS[j].id).focus(); }
+    });
+    t.appendChild(b);
+  });
+}
+function selectView(id){
+  if (!VIEWS.some(v => v.id === id)) id = VIEWS[0].id;
+  ui.view = id; try { history.replaceState(null, '', '#' + id); } catch (e) {}
+  for (const k in sigs) delete sigs[k];
+  buildTabs(); clear($('panel')); VIEWS.find(v => v.id === id).build($('panel'));
+  if (ui.snap) render(ui.snap); poll(true);
+}
+
+function statusCards(s){
+  const st = s && s.state;
+  const cards = [];
+  const card = (t, ...c) => h('div', {class: 'card'}, h('b', {text: t}), ...c);
+  if (!st) return [card('Cluster', h('span', {class: 'mut', text: 'no data yet'}))];
+  cards.push(card('Gateway', st.gateway ? ['Programmed ', tf(st.gateway.programmed)] : h('span', {class: 'bad', text: 'not found'})));
+  cards.push(card('Route', st.route ? ['Accepted ', tf(st.route.accepted), ', ResolvedRefs ', tf(st.route.resolved)] : h('span', {class: 'bad', text: 'not found'})));
+  cards.push(card('InferencePool', st.pool ? ['Accepted ', tf(st.pool.accepted), ', ResolvedRefs ', tf(st.pool.resolved)] : h('span', {class: 'bad', text: 'not found'})));
+  const r = st.router;
+  cards.push(card('Router (EPP)', r.exists ? [h('span', {class: r.ready >= 1 && r.ready === r.desired ? 'ok' : 'warn', text: r.ready + ' of ' + r.desired + ' ready'}),
+    ' · policy ', h('b', {class: 'mono', style: 'display:inline;text-transform:none;letter-spacing:0;color:var(--tx);font-size:.82rem', text: r.policy || '?'})] : h('span', {class: 'bad', text: 'Deployment not found'})));
+  const sims = st.sims.pods.filter(p => !p.deleting);
+  const rd = sims.filter(p => p.ready).length;
+  cards.push(card('Sim pods', h('span', {class: rd && rd === sims.length ? 'ok' : 'warn', text: rd + ' of ' + sims.length + ' ready'})));
+  return cards;
+}
+
+function banners(s){
+  const out = [];
+  const b = (txt, cls) => out.push(h('div', {class: 'banner ' + (cls || ''), text: txt}));
+  if (s.error === 'context_missing') b('The kube-context kind-opsmate does not exist on this machine. Create the lab cluster first. This tool never falls back to another context.', 'bad');
+  else if (s.error === 'unreachable') b('The opsmate cluster is not reachable. Check that Docker is running and the cluster container is up. Any values below are the last ones read. This page reconnects by itself.', 'bad');
+  else if (s.error === 'stack_missing') b('The Gateway or InferencePool resource types are not installed in this cluster, so the stack from Module 3/4 is not there yet.', 'bad');
+  else if (s.error === 'forbidden') b('Kubernetes refused a read (forbidden). This tool needs read access to the opsmate namespace.', 'bad');
+  else if (s.error) b('kubectl could not read the cluster (' + s.error + '). This page retries by itself.', 'bad');
+  const st = s.state;
+  if (st && !s.error){
+    const r = st.router;
+    if (!r.exists) b('The router Deployment (opsmate-epp) was not found. Without it there are no routing decisions.', 'bad');
+    else if (r.desired === 0) b('The router is down: the Deployment is scaled to 0. Decisions already seen are kept below; new requests are not routed by the router until it is back. This page reconnects by itself.', 'bad');
+    else if (r.pods.length === 0 || r.ready < r.desired) b('The router is starting or restarting (a policy switch does this). New decisions appear once it is Ready. Earlier decisions stay below, labelled with the policy they were made under.');
+    else if (r.pods.some(p => p.deleting)) b('An older router pod is still shutting down.', 'info');
+    if (r.log_level !== null && r.log_level !== undefined && Number(r.log_level) < 4) b('The router runs with log verbosity ' + r.log_level + ', below 4. It does not log scores or candidates at that level, so these views stay empty.', 'bad');
+    if (st.sims.pods.some(p => !p.ready || p.deleting)) b('Some sim pods are not Ready (starting, replaced or terminating). Counts can shift while that happens.', 'info');
+  }
+  if (s.log_error && !s.error) b('The router log could not be read just now (' + s.log_error + '). Showing what was read earlier.');
+  return out;
+}
+
+function render(s){
+  ui.snap = s;
+  renderIfChanged('status', [s.state, s.error], $('status'), () => statusCards(s));
+  renderIfChanged('banners', [s.state && s.state.router, s.state && s.state.sims.pods.map(p => [p.ready, p.deleting]), s.error, s.log_error], $('banners'), () => banners(s));
+  VIEWS.find(v => v.id === ui.view).update(s);
+}
+
+function conn(kind, text){ const c = $('conn'); c.className = kind; $('connText').textContent = text; }
+let timer = null, inflight = false;
+async function poll(now){
+  if (now){ clearTimeout(timer); timer = null; }
+  if (inflight) return;
+  if (document.hidden && !now){ timer = setTimeout(() => poll(false), 1000); return; }
+  inflight = true;
+  const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 20000);
+  try {
+    const v = VIEWS.find(x => x.id === ui.view);
+    const q = '/api/snapshot?view=' + encodeURIComponent(v.query) + (ui.sel && !ui.follow ? '&key=' + encodeURIComponent(ui.sel) : '');
+    const r = await fetch(q, {signal: ctl.signal, cache: 'no-store'});
+    if (!r.ok) throw new Error('http ' + r.status);
+    const s = await r.json();
+    ui.fails = 0; ui.lastOk = Date.now();
+    render(s);
+    if (s.error) conn('down', 'cluster problem'); else conn('live', 'live · updated ' + tm(new Date()));
+  } catch (e) {
+    ui.fails++;
+    conn('retry', 'tool server not answering, retrying');
+  } finally { clearTimeout(to); inflight = false; }
+  clearTimeout(timer);
+  timer = setTimeout(() => poll(false), ui.fails ? Math.min(5000, 1500 + ui.fails * 1000) : 2000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) poll(true); });
+const first = (location.hash || '').slice(1);
+ui.view = VIEWS.some(v => v.id === first) ? first : VIEWS[0].id;
+buildTabs(); VIEWS.find(v => v.id === ui.view).build($('panel'));
+renderIfChanged('status', null, $('status'), () => statusCards(null));
+poll(true);
+</script>
+</body>
+</html>

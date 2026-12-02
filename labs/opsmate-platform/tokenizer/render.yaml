@@ -1,0 +1,50 @@
+# The tokenizer ("render") service. Precise prefix-cache routing needs the router and
+# the simulators to cut a prompt into the SAME token ids, so both call this one service
+# instead of each using their own tokenizer. It is a vLLM CPU image that only tokenizes
+# (no model weights, no GPU). It downloads the tokenizer files from Hugging Face on
+# first start, so the cluster needs internet access the first time.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm-render
+  namespace: opsmate
+  labels: {app: vllm-render}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: vllm-render}
+  template:
+    metadata:
+      labels: {app: vllm-render}
+    spec:
+      containers:
+        - name: render
+          # vllm-openai-cpu v0.21.0 (the tag the simulator's own kv-cache manifest uses), pinned by digest.
+          image: vllm/vllm-openai-cpu:v0.21.0@sha256:fc78b363009faa519a0adb5f1a287a533a922970f4463e73c00053a4aa2136e8
+          command: ["vllm"]
+          # The router sends the model name the CLIENT used ("opsmate-chat") to this service, so the
+          # service must know that name as well as the real Hugging Face name.
+          args: ["launch", "render", "Qwen/Qwen2.5-1.5B-Instruct", "--served-model-name", "opsmate-chat", "Qwen/Qwen2.5-1.5B-Instruct", "--port=8082"]
+          ports:
+            - {name: http, containerPort: 8082}
+          startupProbe:                 # the first start downloads files: allow up to 15 minutes
+            httpGet: {path: /health, port: 8082}
+            periodSeconds: 5
+            failureThreshold: 180
+          readinessProbe:
+            httpGet: {path: /health, port: 8082}
+            periodSeconds: 10
+          resources:
+            requests: {cpu: 250m, memory: 768Mi}
+            limits: {memory: 2Gi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: vllm-render
+  namespace: opsmate
+  labels: {app: vllm-render}
+spec:
+  selector: {app: vllm-render}
+  ports:
+    - {name: http, port: 8082, targetPort: 8082}

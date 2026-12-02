@@ -1,0 +1,121 @@
+{
+  "checks": [
+    {
+      "id": "gpu-scripts-syntax",
+      "describe": "Local only, no cluster: every script in gpu/ parses",
+      "run": "bash -c 'for f in labs/opsmate-platform/gpu/*.sh; do bash -n \"$f\" || exit 1; done; echo parsed-ok'",
+      "assert": {
+        "contains": "parsed-ok"
+      },
+      "weight": 1
+    },
+    {
+      "id": "router-values-select-vllm",
+      "describe": "Local only (needs network for the chart): the router chart renders a pool that selects app=vllm",
+      "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-gateway --version v1.0.0 --namespace opsmate -f labs/opsmate-platform/gpu/router-values.yaml",
+      "assert": {
+        "contains": "app: \"vllm\""
+      },
+      "weight": 2
+    },
+    {
+      "id": "router-values-pool-v1",
+      "describe": "Local only: same InferencePool API version as the simulated platform",
+      "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-gateway --version v1.0.0 --namespace opsmate -f labs/opsmate-platform/gpu/router-values.yaml",
+      "assert": {
+        "contains": "apiVersion: \"inference.networking.k8s.io/v1\""
+      },
+      "weight": 1
+    },
+    {
+      "id": "vllm-manifest-one-gpu",
+      "describe": "Local only: the vLLM Deployment asks for exactly one GPU and serves the model as opsmate-chat",
+      "run": "cat labs/opsmate-platform/gpu/vllm.yaml",
+      "assert": {
+        "matches": "nvidia.com/gpu: \"1\"[\\s\\S]*--served-model-name=opsmate-chat|--served-model-name=opsmate-chat[\\s\\S]*nvidia.com/gpu: \"1\""
+      },
+      "weight": 1
+    },
+    {
+      "id": "gpu-node-allocatable",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). A node reports one allocatable nvidia.com/gpu",
+      "run": "kubectl get nodes -l cloud.google.com/gke-accelerator=nvidia-l4 -o jsonpath='{.items[*].status.allocatable.nvidia\\.com/gpu}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "vllm-ready",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). vLLM Deployment has one ready replica",
+      "run": "kubectl -n opsmate get deploy vllm -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "vllm-scheduled-on-gpu-node",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). the vLLM pod landed on the GPU node",
+      "run": "kubectl -n opsmate get pod -l app=vllm -o jsonpath='{.items[0].spec.nodeName}'",
+      "assert": {
+        "contains": "gpu-pool"
+      },
+      "weight": 1
+    },
+    {
+      "id": "pool-exists",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). InferencePool opsmate exists and is v1",
+      "run": "kubectl -n opsmate get inferencepool opsmate -o jsonpath='{.apiVersion}'",
+      "assert": {
+        "contains": "inference.networking.k8s.io/v1"
+      },
+      "weight": 2
+    },
+    {
+      "id": "gateway-programmed",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). Gateway is Programmed",
+      "run": "kubectl -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "contains": "True"
+      },
+      "weight": 2
+    },
+    {
+      "id": "real-answer-through-gateway",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). a chat completion through the gateway returns choices from opsmate-chat",
+      "run": "bash -c 'kubectl -n opsmate port-forward svc/inference-gateway 18080:80 >/dev/null 2>&1 & PF=$!; trap \"kill $PF\" EXIT; sleep 4; curl -s -m 120 http://localhost:18080/v1/chat/completions -H \"Content-Type: application/json\" -d \"{\\\"model\\\":\\\"opsmate-chat\\\",\\\"messages\\\":[{\\\"role\\\":\\\"user\\\",\\\"content\\\":\\\"Reply with the single word: ready\\\"}],\\\"max_tokens\\\":16}\"'",
+      "assert": {
+        "contains": "\"choices\""
+      },
+      "weight": 4
+    },
+    {
+      "id": "real-kv-metric",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). vLLM exposes the real KV cache usage gauge",
+      "run": "bash -c 'kubectl -n opsmate port-forward deploy/vllm 18000:8000 >/dev/null 2>&1 & PF=$!; trap \"kill $PF\" EXIT; sleep 4; curl -s -m 10 http://localhost:18000/metrics'",
+      "assert": {
+        "contains": "vllm:kv_cache_usage_perc"
+      },
+      "weight": 2
+    },
+    {
+      "id": "real-ttft-histogram",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). vLLM exposes the TTFT histogram with at least one observation after the lab's requests",
+      "run": "bash -c 'kubectl -n opsmate port-forward deploy/vllm 18000:8000 >/dev/null 2>&1 & PF=$!; trap \"kill $PF\" EXIT; sleep 4; curl -s -m 10 http://localhost:18000/metrics | grep -E \"^vllm:time_to_first_token_seconds_count\"'",
+      "assert": {
+        "matches": "time_to_first_token_seconds_count\\{[^}]*\\} [1-9]"
+      },
+      "weight": 2
+    },
+    {
+      "id": "cost-guard-sees-cluster",
+      "describe": "NEEDS THE GPU CLUSTER (kubeconfig = the GKE cluster). while the cluster is up the cost guard reports it (proves the guard can see what it must find at teardown)",
+      "run": "bash -c 'labs/opsmate-platform/gpu/cost-guard.sh || true'",
+      "assert": {
+        "contains": "!! GKE clusters"
+      },
+      "weight": 2
+    }
+  ]
+}

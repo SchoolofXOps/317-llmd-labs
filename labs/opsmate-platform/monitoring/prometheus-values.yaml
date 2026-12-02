@@ -1,0 +1,73 @@
+# Prometheus for the OpsMate platform, sized for a laptop (chart 29.36.2, Prometheus v3.15.0).
+# One server, no persistent volume, short retention. Everything else the chart can install
+# (alertmanager, pushgateway, node-exporter, kube-state-metrics) is off: nothing here reads them.
+# Module 10 (Observability) adds Grafana on top of this same install.
+alertmanager: {enabled: false}
+kube-state-metrics: {enabled: false}
+prometheus-node-exporter: {enabled: false}
+prometheus-pushgateway: {enabled: false}
+rbac: {create: true}
+scrapeConfigs: null          # drop the chart's default jobs; we declare ours below
+server:
+  name: server
+  global:
+    scrape_interval: 10s     # lab value: KEDA needs fresh numbers. 15s to 30s is normal in production.
+    scrape_timeout: 5s
+    evaluation_interval: 30s
+  image:
+    repository: quay.io/prometheus/prometheus
+    digest: sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e   # v3.15.0 index
+    pullPolicy: IfNotPresent
+  retention: "2h"
+  persistentVolume: {enabled: false}
+  resources:
+    requests: {cpu: 50m, memory: 128Mi}
+    limits: {memory: 512Mi}
+  service: {type: ClusterIP, servicePort: 80}
+configmapReload:
+  prometheus:
+    enabled: true
+    image:
+      repository: quay.io/prometheus-operator/prometheus-config-reloader
+      digest: sha256:06b52bd4dbe3ed6dd5905aadaf8b9987d9da4c31d37bb86deaadae68cee2d26b  # v0.94.1 index
+      pullPolicy: IfNotPresent
+    resources:
+      requests: {cpu: 5m, memory: 16Mi}
+      limits: {memory: 64Mi}
+serverFiles:
+  prometheus.yml:
+    rule_files: []
+    scrape_configs:
+      # The router (EPP). Port 9090 serves /metrics with no token because the router values
+      # set metrics-endpoint-auth=false (a lab shortcut: production uses a ServiceMonitor with a token).
+      - job_name: opsmate-epp
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [opsmate]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_llm_d_router_gateway]
+            regex: opsmate-epp
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            replacement: "$1:9090"
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+      # The model servers. Every pod with app=sim, port 8000, the vLLM-compatible /metrics.
+      - job_name: sim
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [opsmate]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_app]
+            regex: sim
+            action: keep
+          # A pod that is Pending or Terminating has no useful metrics.
+          - source_labels: [__meta_kubernetes_pod_phase]
+            regex: Running
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            replacement: "$1:8000"
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod

@@ -1,0 +1,15 @@
+# Policy "random": the baseline. No scorers, so every ready pod is equally likely.
+# Use it as the control group when you compare the other policies.
+router:
+  epp:
+    pluginsConfigFile: random.yaml
+    pluginsCustomConfig:
+      random.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: random-picker
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: random-picker

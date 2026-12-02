@@ -1,0 +1,19 @@
+# A throwaway client pod that lives INSIDE the cluster, so requests go through the Service
+# (kube-proxy) instead of around it, as `kubectl port-forward` does. Lab-only: removed in the teardown.
+# Python 3.12 slim, pinned by multi-arch index digest (see labs/opsmate-platform/PINS.md).
+apiVersion: v1
+kind: Pod
+metadata:
+  name: loadclient
+  namespace: opsmate
+  labels:
+    app: loadclient          # NOT app=sim, so the sim Service never selects it
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+      command: ["sleep", "infinity"]
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}

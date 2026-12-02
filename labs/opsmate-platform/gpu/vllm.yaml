@@ -1,0 +1,85 @@
+# OpsMate model server on ONE real GPU: vLLM serving a small Apache-2.0 model.
+# Compare with ../base/sim.yaml: the labels, the port (8000), the /health probe and the
+# served model name (opsmate-chat) are the same on purpose, so the router and your clients
+# cannot tell the difference. What differs: the image, the GPU request, the model download
+# and a much longer start-up.
+#
+# Written from upstream docs on 2026-11-29. NOT run by the course team.
+# Sources: planning/lab-tests/m15.md (S3 to S7).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: opsmate
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: vllm
+  namespace: opsmate
+  labels:
+    app: vllm
+spec:
+  replicas: 1                    # ONE GPU, so ONE replica. A second replica would stay Pending.
+  strategy:
+    type: Recreate               # a rolling update would need a second GPU while the first is busy
+  selector:
+    matchLabels:
+      app: vllm
+  template:
+    metadata:
+      labels:
+        app: vllm                # router-values.yaml selects on this label
+        llm-d.ai/engine-type: vllm
+    spec:
+      nodeSelector:
+        cloud.google.com/gke-accelerator: nvidia-l4   # label GKE puts on GPU nodes
+      terminationGracePeriodSeconds: 30
+      containers:
+        - name: vllm
+          # v0.31.0 is the tag llm-d v1.0.0 wires for NVIDIA GPUs. Pinned by multi-arch index digest.
+          image: docker.io/vllm/vllm-openai:v0.31.0@sha256:c1c9f6fd5c109ba7f0546a59f5b2f15fb87f64c77782e90a27b648b42a8e67c3
+          command: ["vllm", "serve"]
+          args:
+            - Qwen/Qwen3-4B-Instruct-2507      # Apache-2.0, ungated: no Hugging Face token needed
+            - --served-model-name=opsmate-chat # the SAME name the simulator used in M3 to M14
+            - --port=8000
+            - --max-model-len=8192             # far below the 262144 the model supports: small KV cache need
+            - --gpu-memory-utilization=0.90
+            - --max-num-seqs=16
+            - --enable-prefix-caching          # on by default in recent vLLM; explicit so the lab does not depend on it
+            - --disable-access-log-for-endpoints=/health,/metrics,/v1/models
+          env:
+            - {name: HF_HOME, value: /model-cache}
+          ports:
+            - {name: http, containerPort: 8000}
+          resources:
+            requests: {cpu: "2", memory: 8Gi, nvidia.com/gpu: "1"}
+            limits: {memory: 12Gi, nvidia.com/gpu: "1"}
+          # Cold start = image pull (large) + weight download + CUDA graph capture.
+          # 5 s x 120 = up to 10 minutes of grace before Kubernetes gives up.
+          startupProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+            failureThreshold: 3
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 10
+            failureThreshold: 6
+          volumeMounts:
+            - {name: shm, mountPath: /dev/shm}
+            - {name: model-cache, mountPath: /model-cache}
+            - {name: cache, mountPath: /.cache}
+            - {name: triton, mountPath: /.triton}
+            - {name: config, mountPath: /.config}
+      volumes:
+        - name: shm
+          emptyDir: {medium: Memory, sizeLimit: 2Gi}
+        - name: model-cache            # ~8 GB of weights; downloaded again if the pod is recreated
+          emptyDir: {sizeLimit: 30Gi}
+        - {name: cache, emptyDir: {}}
+        - {name: triton, emptyDir: {}}
+        - {name: config, emptyDir: {}}

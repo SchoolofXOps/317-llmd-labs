@@ -1,0 +1,139 @@
+{
+  "checks": [
+    {
+      "id": "router-on-load-aware",
+      "describe": "The router runs the load-aware policy again after the experiments (Steps 9 and 10)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/load-aware.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "router-ready",
+      "describe": "The Endpoint Picker Deployment has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "release-deployed",
+      "describe": "Helm release opsmate is deployed (not failed or pending)",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "saw-failed-upgrade",
+      "describe": "The release history holds a failed revision: you ran the config mistake in Step 10",
+      "run": "helm --kube-context kind-opsmate -n opsmate history opsmate -o json | jq '[.[] | select(.status==\"failed\")] | length'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-complete",
+      "describe": "Every case has at least three runs at each load (service, random, load-aware x loads a and b)",
+      "run": "for c in service random load-aware; do for l in a b; do ls labs/m6/results/$c-$l-*.json 2>/dev/null | wc -l | tr -d ' '; done; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-same-workload",
+      "describe": "Every run sent 200 requests with seed 7 (the same seeded mix)",
+      "run": "cat labs/m6/results/service-*.json labs/m6/results/random-*.json labs/m6/results/load-aware-*.json | jq -s '[.[] | select(.spread.requests != 200 or .spread.seed != 7 or (.spread.ok + .spread.errors) != 200)] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-same-load-per-label",
+      "describe": "Load a used 24 workers and load b used 12 workers, for all three cases",
+      "run": "cat labs/m6/results/*-a-*.json labs/m6/results/*-b-*.json | jq -s '[.[] | select((.label | test(\"-a-\")) and .spread.workers != 24 or (.label | test(\"-b-\")) and .spread.workers != 12)] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-right-target",
+      "describe": "The service runs went to the sim Service and the router runs went to the gateway",
+      "run": "cat labs/m6/results/service-*.json labs/m6/results/random-*.json labs/m6/results/load-aware-*.json | jq -s '[.[] | select((.label | startswith(\"service\")) != (.url | test(\"sim:8000\")))] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-right-policy",
+      "describe": "Each random run happened while the router ran random, each load-aware run while it ran load-aware",
+      "run": "cat labs/m6/results/random-*.json labs/m6/results/load-aware-*.json | jq -s '[.[] | select((.label | startswith(\"random\")) and .router_config != \"/config/random.yaml\" or (.label | startswith(\"load-aware\")) and .router_config != \"/config/load-aware.yaml\")] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-have-measurements",
+      "describe": "Every run recorded queue samples, probe TTFT and per-pod request counts",
+      "run": "cat labs/m6/results/service-*.json labs/m6/results/random-*.json labs/m6/results/load-aware-*.json | jq -s '[.[] | select(.probe.queue.samples < 10 or .probe.probe.ok < 10 or (.spread.per_pod | length) != 3)] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "park-before-excludes-busy-pod",
+      "describe": "Step 8 before: the busy pod answered none of the 12 traced requests under load-aware",
+      "run": "jq -r '[.router_config, .busy_pod_answers] | @tsv' labs/m6/results/park-before.json",
+      "assert": {
+        "matches": "^/config/load-aware.yaml\\t0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "park-after-uses-busy-pod",
+      "describe": "Step 9 after: with the queue weight at 0 the busy pod answered at least one traced request",
+      "run": "jq -r '[.router_config, (.busy_pod_answers >= 1)] | @tsv' labs/m6/results/park-after.json",
+      "assert": {
+        "matches": "^/config/queue-off.yaml\\ttrue$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "loadclient-ready",
+      "describe": "The loadclient pod is Ready (Teardown removes it)",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod loadclient -o jsonpath='{.status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-helm-drift",
+      "describe": "Live objects equal what Helm rendered (no leftover manual edits)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    }
+  ]
+}

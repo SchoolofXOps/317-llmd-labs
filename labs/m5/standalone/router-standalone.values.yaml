@@ -1,0 +1,17 @@
+# Deep Dive only. Values for the llm-d-router-standalone chart (v1.0.0), release "sa", namespace opsmate-standalone.
+# The chart defaults ask for 8 CPU and 8Gi (EPP) plus 4 CPU and 8Gi (Envoy): far too much for a laptop node.
+router:
+  modelServers:
+    matchLabels:
+      app: sim
+  epp:
+    flags:
+      v: 4
+    terminationGracePeriodSeconds: 10
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+  proxy:
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}

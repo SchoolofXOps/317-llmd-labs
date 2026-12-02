@@ -1,0 +1,67 @@
+{
+  "checks": [
+    {
+      "id": "dd-no-scratch-pod",
+      "describe": "The scratch simulator pod is removed",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "sim-scratch"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-replicas-untouched",
+      "describe": "The three sim replicas are still Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-reference-list",
+      "describe": "The vLLM v0.21.0 reference list has 38 metric families",
+      "run": "wc -l < labs/m3/deep-dive/vllm-v0.21.0-metric-families.txt | tr -d ' '",
+      "assert": {
+        "matches": "^38$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sim-families-saved",
+      "describe": "Your saved simulator family list has at least 20 vllm: families",
+      "run": "grep -c '^vllm:' labs/m3/results/dd-sim-families.txt",
+      "assert": {
+        "matches": "^(2[0-9]|3[0-9])$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-gap-preemptions",
+      "describe": "vllm:num_preemptions_total is in your missing-from-simulator list",
+      "run": "grep -x 'vllm:num_preemptions_total' labs/m3/results/dd-missing-in-sim.txt",
+      "assert": {
+        "contains": "vllm:num_preemptions_total"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-gap-extra-old-name",
+      "describe": "vllm:time_per_output_token_seconds is in your simulator-only list",
+      "run": "grep -x 'vllm:time_per_output_token_seconds' labs/m3/results/dd-extra-in-sim.txt",
+      "assert": {
+        "contains": "vllm:time_per_output_token_seconds"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-queue-family-present",
+      "describe": "The simulator exposed vllm:request_queue_time_seconds once requests had to wait",
+      "run": "grep -x 'vllm:request_queue_time_seconds' labs/m3/results/dd-sim-families.txt",
+      "assert": {
+        "contains": "vllm:request_queue_time_seconds"
+      },
+      "weight": 1
+    }
+  ]
+}

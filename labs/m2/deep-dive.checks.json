@@ -1,0 +1,39 @@
+{
+  "checks": [
+    {
+      "id": "dd-kv-arithmetic",
+      "describe": "kvmath.py gives 131072 bytes of KV cache per token for 32 layers, 8 KV heads, head_dim 128, bf16",
+      "run": "python3 labs/m2/kvmath.py --layers 32 --kv-heads 8 --head-dim 128 --weights-gib 15",
+      "assert": { "contains": "131072 bytes" },
+      "weight": 2
+    },
+    {
+      "id": "dd-itl-grows-with-concurrency",
+      "describe": "Learner's batching run: median ITL at 4 concurrent streams is at least 1.8x the single-stream ITL",
+      "run": "python3 labs/m2/check_results.py batching labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 3
+    },
+    {
+      "id": "dd-prefix-reuse",
+      "describe": "Learner's prefix run: the repeat of a long prompt has at least 5x lower TTFT than the first request",
+      "run": "python3 labs/m2/check_results.py prefix labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 3
+    },
+    {
+      "id": "dd-eviction",
+      "describe": "Learner's eviction run: the first document, repeated after six others, prefills again (TTFT >= 500 ms)",
+      "run": "python3 labs/m2/check_results.py eviction labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 2
+    },
+    {
+      "id": "dd-teardown-clean",
+      "describe": "No m2-sim container is left after the Deep Dive teardown",
+      "run": "docker ps -a --filter name=m2-sim --format '{{.Names}}'; echo done",
+      "assert": { "absent": "m2-sim" },
+      "weight": 1
+    }
+  ]
+}

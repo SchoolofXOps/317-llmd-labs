@@ -1,0 +1,5 @@
+# Policy "default": whatever the llm-d-router-gateway chart ships (default-plugins.yaml).
+# queue-scorer x2 + kv-cache-utilization-scorer x2 + prefix-cache-scorer x3 (approximate prefix cache).
+router:
+  epp:
+    pluginsConfigFile: default-plugins.yaml

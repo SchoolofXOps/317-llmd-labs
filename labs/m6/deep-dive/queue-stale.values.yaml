@@ -1,0 +1,26 @@
+# Deep Dive policy "queue-stale": identical to queue-only, except the router reads each pod's metrics only every 5 seconds.
+# The interval is a parameter of metrics-data-source (rounded to a multiple of the --refresh-metrics-interval flag, 50 ms by default).
+# The built-in utilization filter keeps its default rule: metrics older than 200 ms count as stale.
+router:
+  epp:
+    pluginsConfigFile: queue-stale.yaml
+    pluginsCustomConfig:
+      queue-stale.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: queue-scorer
+        - type: max-score-picker
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+            interval: "5s"
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 1
+          - pluginRef: max-score-picker

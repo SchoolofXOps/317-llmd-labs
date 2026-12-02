@@ -1,0 +1,103 @@
+{
+  "checks": [
+    {
+      "id": "dd-router-default",
+      "describe": "The platform is back on the default policy, as the lab Teardown leaves it",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-loadclient",
+      "describe": "The loadclient pod is removed again",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-heavy-runs",
+      "describe": "At least ten heavy-request runs were saved (queue-only 4, token-prompt 4, token-output 2)",
+      "run": "ls labs/m6/results/dd-heavy-*.json 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([1-9][0-9]|1[0-9])$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-heavy-three-policies",
+      "describe": "The heavy runs cover the queue-only, token-prompt and token-output policies",
+      "run": "jq -r .router_config labs/m6/results/dd-heavy-*.json | sort -u | tr '\\n' ' '",
+      "assert": {
+        "matches": "^/config/queue-only.yaml /config/token-output.yaml /config/token-prompt.yaml $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-inflight-counter-sees-heavy",
+      "describe": "Under token-prompt, the router's in-flight counter showed tokens on the heavy pod while its queue was 0",
+      "run": "jq -s '[.[] | select(.router_config==\"/config/token-prompt.yaml\") | (.[\"at_0.7s\"] | to_entries[] | select(.value.router_inflight_tokens > 0 and .value.waiting == 0))] | length >= 4' labs/m6/results/dd-heavy-token-prompt-*.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-output-estimate-counted",
+      "describe": "Under token-output, the heavy pod's in-flight count included about 100 estimated output tokens",
+      "run": "jq -s '[.[] | (.[\"at_0.7s\"] | to_entries[] | .value.router_inflight_tokens)] | max >= 100' labs/m6/results/dd-heavy-token-output-output-1.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-staleness-runs",
+      "describe": "Three fresh-scrape and three stale-scrape runs were saved",
+      "run": "echo $(ls labs/m6/results/dd-fresh-b-*.json 2>/dev/null | wc -l | tr -d ' ') $(ls labs/m6/results/dd-stale-b-*.json 2>/dev/null | wc -l | tr -d ' ')",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9])$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-staleness-policy-recorded",
+      "describe": "The stale runs were recorded under queue-stale and the fresh runs under queue-only",
+      "run": "jq -r '[.label[0:8], .router_config] | @tsv' labs/m6/results/dd-fresh-b-*.json labs/m6/results/dd-stale-b-*.json | sort -u | tr '\\n' ' '",
+      "assert": {
+        "matches": "^dd-fresh\\t/config/queue-only.yaml dd-stale\\t/config/queue-stale.yaml $"
+      },
+      "weight": 2
+    }
+  ]
+}

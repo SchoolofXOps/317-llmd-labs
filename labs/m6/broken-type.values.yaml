@@ -1,0 +1,18 @@
+# A deliberate mistake for the lab: the plugin type "queue-length-scorer" does not exist.
+# (The real name is queue-scorer.) The router reads this file once at start-up and refuses to start.
+router:
+  epp:
+    pluginsConfigFile: broken-type.yaml
+    pluginsCustomConfig:
+      broken-type.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: queue-length-scorer
+        - type: max-score-picker
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-length-scorer
+            weight: 1
+          - pluginRef: max-score-picker

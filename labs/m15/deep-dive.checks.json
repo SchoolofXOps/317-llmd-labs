@@ -1,0 +1,67 @@
+{
+  "checks": [
+    {
+      "id": "dd-pd-guide-uses-disaggregatedset",
+      "describe": "Local only (network): the v1.0.0 PD guide deploys a DisaggregatedSet",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/modelserver/gpu/vllm/base/disaggregatedset.yaml",
+      "assert": {
+        "contains": "kind: DisaggregatedSet"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-prefill-is-kv-producer",
+      "describe": "Local only: prefill role is a NIXL KV producer",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/modelserver/gpu/vllm/base/disaggregatedset.yaml",
+      "assert": {
+        "contains": "kv_producer"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-decode-is-kv-consumer",
+      "describe": "Local only: decode role is a NIXL KV consumer",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/modelserver/gpu/vllm/base/disaggregatedset.yaml",
+      "assert": {
+        "contains": "kv_consumer"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-nixl-port-5600",
+      "describe": "Local only: the NIXL side-channel port is declared",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/modelserver/gpu/vllm/base/disaggregatedset.yaml",
+      "assert": {
+        "contains": "containerPort: 5600"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-guide-says-rdma",
+      "describe": "Local only: the guide recommends RDMA networking for production",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/README.md",
+      "assert": {
+        "contains": "RDMA networking (InfiniBand, RoCE, EFA) is **highly recommended** for production"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-guide-needs-five-gpus",
+      "describe": "Local only: the default NVIDIA configuration needs 5 GPUs in total",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/README.md",
+      "assert": {
+        "contains": "5 GPUs in total"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-guide-validated-on-h200",
+      "describe": "Local only: the guide's validated NVIDIA row is H200 hardware",
+      "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/pd-disaggregation/README.md",
+      "assert": {
+        "contains": "H200"
+      },
+      "weight": 1
+    }
+  ]
+}

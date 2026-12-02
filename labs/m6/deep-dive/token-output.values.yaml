@@ -1,0 +1,31 @@
+# Deep Dive policy "token-output": like token-prompt, but each request also counts an ESTIMATE of its output tokens.
+# outlen-bucket guesses short / unknown / long from the request; addEstimatedOutputTokens adds the guess to the in-flight count.
+# outlen-bucket has Alpha stability in v1.0.0, so the router refuses to start unless --allow-experimental-plugins is set.
+router:
+  epp:
+    flags:
+      allow-experimental-plugins: true
+    pluginsConfigFile: token-output.yaml
+    pluginsCustomConfig:
+      token-output.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: outlen-bucket
+        - type: inflight-load-producer
+          parameters:
+            addEstimatedOutputTokens: true
+        - type: token-load-scorer
+        - type: max-score-picker
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: token-load-scorer
+            weight: 1
+          - pluginRef: max-score-picker

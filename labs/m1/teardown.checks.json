@@ -1,0 +1,76 @@
+{
+  "checks": [
+    {
+      "id": "td-cluster-still-up",
+      "describe": "The opsmate cluster is still up",
+      "run": "kind get clusters",
+      "assert": {
+        "matches": "^opsmate$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-node-ready",
+      "describe": "The node answers on the kind-opsmate context",
+      "run": "kubectl --context kind-opsmate get nodes -o jsonpath='{.items[0].status.conditions[?(@.type==\"Ready\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-namespace-exists",
+      "describe": "Namespace opsmate exists",
+      "run": "kubectl --context kind-opsmate get namespace opsmate -o name",
+      "assert": {
+        "contains": "namespace/opsmate"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-workloads",
+      "describe": "Namespace opsmate has no pods, services or deployments",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy,svc,pod -o name | wc -l",
+      "assert": {
+        "matches": "^\\s*0\\s*$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-no-agentgateway",
+      "describe": "Namespace agentgateway-system is gone",
+      "run": "kubectl --context kind-opsmate get namespace agentgateway-system 2>&1",
+      "assert": {
+        "contains": "NotFound"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-gateway-crds",
+      "describe": "Gateway API and inference CRDs are removed (M5 installs them itself)",
+      "run": "kubectl --context kind-opsmate get crd -o name",
+      "assert": {
+        "absent": "networking.k8s.io"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-llmd-crds",
+      "describe": "llm-d CRDs are removed",
+      "run": "kubectl --context kind-opsmate get crd -o name",
+      "assert": {
+        "absent": "llm-d.ai"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-helm-releases",
+      "describe": "No Helm releases are left",
+      "run": "helm --kube-context kind-opsmate list -A -q",
+      "assert": {
+        "absent": "opsmate"
+      },
+      "weight": 1
+    }
+  ]
+}

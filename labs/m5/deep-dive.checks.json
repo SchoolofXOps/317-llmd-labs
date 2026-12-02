@@ -1,0 +1,76 @@
+{
+  "checks": [
+    {
+      "id": "dd-namespace-removed",
+      "describe": "The Standalone namespace opsmate-standalone is removed",
+      "run": "kubectl --context kind-opsmate get ns -o name",
+      "assert": {
+        "absent": "opsmate-standalone"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-sa-clusterrole",
+      "describe": "The Standalone release left no ClusterRole behind",
+      "run": "kubectl --context kind-opsmate get clusterrole -o name",
+      "assert": {
+        "absent": "sa-opsmate-standalone-epp"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-main-clusterrole-kept",
+      "describe": "The main router's ClusterRole is untouched",
+      "run": "kubectl --context kind-opsmate get clusterrole -o name",
+      "assert": {
+        "contains": "opsmate-opsmate-epp"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-one-pool",
+      "describe": "Only the main InferencePool exists cluster-wide",
+      "run": "kubectl --context kind-opsmate get inferencepool -A --no-headers | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-pool-crd-unchanged",
+      "describe": "The InferencePool CRD is unchanged (generation 1)",
+      "run": "kubectl --context kind-opsmate get crd inferencepools.inference.networking.k8s.io -o jsonpath='{.metadata.generation}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-main-still-routes",
+      "describe": "The main platform still answers through the gateway",
+      "run": "bash labs/m5/match.sh 3 | tail -1",
+      "assert": {
+        "matches": "^match: 3/3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-envoy-pinned",
+      "describe": "PINS.md lists the Envoy image with its digest",
+      "run": "grep -c 'distroless-v1.33.2.*sha256:85500e28' labs/opsmate-platform/PINS.md",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-standalone-values",
+      "describe": "The Standalone values and simulator manifest ship with the lab",
+      "run": "ls labs/m5/standalone",
+      "assert": {
+        "contains": "router-standalone.values.yaml"
+      },
+      "weight": 1
+    }
+  ]
+}

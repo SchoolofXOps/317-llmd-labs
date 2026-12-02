@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+# verify - run a module's success checks against YOUR environment.
+# Run it from the repository root:
+#   bash labs/verify m1              runs labs/m1/checks.json
+#   bash labs/verify m1 deep-dive    runs labs/m1/deep-dive.checks.json
+#   bash labs/verify m1 teardown     runs labs/m1/teardown.checks.json (any <stage>.checks.json a module ships)
+# Needs Node.js 18+ (only for this command; the labs themselves do not need it).
+# The checks only read state (kubectl get, curl, files). They never change your cluster.
+set -u
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"   # the labs/ directory
+ROOT="$(dirname "${HERE}")"                            # the repo root; check commands use paths like labs/m1/...
+MOD="${1:-}"; STAGE="${2:-}"
+if [ -z "${MOD}" ] || [ ! -d "${HERE}/${MOD}" ]; then
+  echo "usage: bash labs/verify <module> [stage]     e.g.  bash labs/verify m1" >&2
+  echo "modules with checks: $(cd "${HERE}" && ls -d m*/ 2>/dev/null | tr -d / | tr '\n' ' ')" >&2
+  exit 2
+fi
+case "${STAGE}" in
+  "")  FILE="${HERE}/${MOD}/checks.json";;
+  *)   FILE="${HERE}/${MOD}/${STAGE}.checks.json";;   # ./verify m1 deep-dive  ->  m1/deep-dive.checks.json
+esac
+[ -f "${FILE}" ] || { echo "no such checks file: ${FILE}" >&2; exit 2; }
+if ! command -v node >/dev/null 2>&1; then
+  echo "verify needs Node.js 18 or newer (https://nodejs.org). Nothing else in the labs needs it." >&2
+  exit 2
+fi
+cd "${ROOT}" && exec node "${HERE}/tools/run-checks.mjs" "${FILE}"

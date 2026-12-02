@@ -1,0 +1,103 @@
+{
+  "checks": [
+    {
+      "id": "cluster-exists",
+      "describe": "The kind cluster named opsmate exists",
+      "run": "kind get clusters",
+      "assert": {
+        "matches": "^opsmate$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "node-ready",
+      "describe": "The opsmate node is Ready, reached through the kind-opsmate context",
+      "run": "kubectl --context kind-opsmate get nodes -o jsonpath='{.items[0].status.conditions[?(@.type==\"Ready\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sim-replicas-ready",
+      "describe": "Three simulator replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "route-accepted",
+      "describe": "HTTPRoute opsmate is Accepted by the gateway",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath='{.status.parents[0].conditions[?(@.type==\"Accepted\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "pool-targets-sims",
+      "describe": "InferencePool opsmate points at the router Service opsmate-epp",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o jsonpath='{.spec.endpointPickerRef.name}'",
+      "assert": {
+        "matches": "^opsmate-epp$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "router-ready",
+      "describe": "The router (EPP) Deployment has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "policy-is-load-aware",
+      "describe": "The router runs the load-aware policy file",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "load-aware.yaml"
+      },
+      "weight": 2
+    },
+    {
+      "id": "one-request-routed",
+      "describe": "One request through the gateway is answered by a sim pod (X-Inference-Pod header)",
+      "run": "LOCAL_PORT=28080 labs/opsmate-platform/policies/which-pod.sh 1 A",
+      "assert": {
+        "matches": "^\\s*1 sim-"
+      },
+      "weight": 3
+    },
+    {
+      "id": "spread-over-pods",
+      "describe": "Twelve identical requests are answered by at least two different pods under load-aware routing",
+      "run": "LOCAL_PORT=28081 labs/opsmate-platform/policies/which-pod.sh 12 A | wc -l",
+      "assert": {
+        "matches": "^\\s*[23]\\s*$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "router-decision-logged",
+      "describe": "The router logged a chosen pod for requests",
+      "run": "labs/opsmate-platform/policies/epp-picks.sh 3000",
+      "assert": {
+        "matches": "\"chosen\":\"sim-"
+      },
+      "weight": 2
+    }
+  ]
+}

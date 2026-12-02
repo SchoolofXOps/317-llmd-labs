@@ -1,0 +1,94 @@
+{
+  "checks": [
+    {
+      "id": "td-policy-default",
+      "describe": "The router runs the chart's default policy (the start for M7)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is still Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-service-kept",
+      "describe": "The Service sim exists with three endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-loadclient",
+      "describe": "The lab-only loadclient pod is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No port-forward to the gateway is left running",
+      "run": "ps aux | grep '[p]ort-forward svc/inference-gateway' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-m3-results-clean",
+      "describe": "The M3 results folder holds no M6 run files",
+      "run": "ls labs/m3/results",
+      "assert": {
+        "absent": "-a-"
+      },
+      "weight": 1
+    }
+  ]
+}

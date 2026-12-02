@@ -1,0 +1,46 @@
+# Scale the sim Deployment on the router's own view of load: requests in flight.
+# KEDA turns this object into an HPA (autoscaling/v2) named keda-hpa-sim-inflight.
+#
+# query      sum(llm_d_epp_inflight_requests{job="opsmate-epp"}): requests the router has sent to
+#            model servers and not yet seen finish, summed over all pods. Needs the
+#            inflight-load-producer plugin (the load-aware policy has it).
+# threshold  3, with metricType AverageValue: the HPA wants query / replicas <= 3, so replicas =
+#            ceil(inflight / 3). Each sim runs 4 requests at once (--max-num-seqs=4), so 3 leaves
+#            headroom before requests start to wait.
+# min/max    3 to 6: three pods is the platform's normal size; six is what a laptop holds.
+# LAB-ONLY timings (production values are in the lesson):
+#   pollingInterval 5        production: 15 to 30
+#   scaleDown window 30s     production: 300 or more, so one quiet minute does not drop capacity
+#   scaleUp window 0         production: often 0 to 60, scale up quickly, scale down slowly
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sim-inflight
+  namespace: opsmate
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sim
+  minReplicaCount: 3
+  maxReplicaCount: 6
+  pollingInterval: 5
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Percent, value: 100, periodSeconds: 15}
+        scaleDown:
+          stabilizationWindowSeconds: 30
+          policies:
+            - {type: Pods, value: 1, periodSeconds: 15}
+  triggers:
+    - type: prometheus
+      name: epp-inflight
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local:80
+        query: sum(llm_d_epp_inflight_requests{job="opsmate-epp"})
+        threshold: "3"

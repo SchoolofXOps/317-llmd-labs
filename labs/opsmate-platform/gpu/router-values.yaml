@@ -1,0 +1,21 @@
+# Helm values for the llm-d-router-gateway chart v1.0.0 on the GPU cluster.
+# Compare with ../gateway/router-values.yaml (the simulated platform). Exactly ONE line differs
+# in meaning: the pool label is `app: vllm` instead of `app: sim`. Everything else is the same.
+router:
+  modelServers:
+    matchLabels:
+      app: vllm                # DIFFERENT: the pool = every pod with this label
+  epp:
+    flags:
+      v: 4
+      metrics-endpoint-auth: false
+      emit-endpoint-scores: true
+    terminationGracePeriodSeconds: 10
+    resources:                 # same trimmed sizes as the simulated platform; e2-standard-4 is small
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+provider:
+  name: none                   # value for agentgateway, as before
+httpRoute:
+  create: true
+  inferenceGatewayName: inference-gateway

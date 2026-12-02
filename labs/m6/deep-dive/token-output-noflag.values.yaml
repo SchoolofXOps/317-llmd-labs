@@ -1,0 +1,29 @@
+# Deep Dive policy "token-output-noflag": like token-prompt, but each request also counts an ESTIMATE of its output tokens.
+# outlen-bucket guesses short / unknown / long from the request; addEstimatedOutputTokens adds the guess to the in-flight count.
+# Same as token-output.values.yaml, WITHOUT the --allow-experimental-plugins flag. The router refuses to start: this is the real error to read.
+router:
+  epp:
+    pluginsConfigFile: token-output-noflag.yaml
+    pluginsCustomConfig:
+      token-output-noflag.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: outlen-bucket
+        - type: inflight-load-producer
+          parameters:
+            addEstimatedOutputTokens: true
+        - type: token-load-scorer
+        - type: max-score-picker
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: token-load-scorer
+            weight: 1
+          - pluginRef: max-score-picker

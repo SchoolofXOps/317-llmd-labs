@@ -1,0 +1,36 @@
+# The load client as a Job. run.sh fills LOAD_NAME, LOAD_WORKERS and LOAD_SECONDS.
+# Image: python:3.12-slim pinned by index digest (PINS.md). Nothing is installed: load.py comes from a ConfigMap.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: LOAD_NAME
+  namespace: opsmate
+  labels:
+    app: load-client
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app: load-client      # not app=sim, so the router never mistakes it for a model server
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: client
+          image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+          command: ["python", "-u", "/client/load.py"]
+          env:
+            - {name: WORKERS, value: "LOAD_WORKERS"}
+            - {name: SECONDS, value: "LOAD_SECONDS"}
+            - {name: SEED, value: "42"}
+            - {name: MAX_TOKENS, value: "100"}
+            - {name: PYTHONDONTWRITEBYTECODE, value: "1"}
+          resources:
+            requests: {cpu: 100m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          volumeMounts:
+            - {name: client, mountPath: /client, readOnly: true}
+      volumes:
+        - name: client
+          configMap: {name: load-client}

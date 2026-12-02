@@ -1,0 +1,8 @@
+# Minimal values for the two llm-d router charts (v1.0.0).
+# The only required setting is the pool selector: which model-server pods
+# belong to the InferencePool. "app: sim" is the label on the OpsMate
+# simulator pods you deployed in M3.
+router:
+  modelServers:
+    matchLabels:
+      app: sim

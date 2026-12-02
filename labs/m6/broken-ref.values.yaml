@@ -1,0 +1,22 @@
+# A second deliberate mistake: the profile points at "token-load" but the plugin list never defines a plugin with that name.
+# (The plugin is declared as type token-load-scorer, so its name is token-load-scorer.) The router refuses to start.
+router:
+  epp:
+    pluginsConfigFile: broken-ref.yaml
+    pluginsCustomConfig:
+      broken-ref.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: inflight-load-producer
+        - type: queue-scorer
+        - type: token-load-scorer
+        - type: max-score-picker
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 1
+          - pluginRef: token-load
+            weight: 1
+          - pluginRef: max-score-picker

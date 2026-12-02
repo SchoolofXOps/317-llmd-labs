@@ -1,0 +1,72 @@
+# OpsMate platform: pinned versions
+
+Everything the labs install is listed here, by tag **and** digest. If a lab command and this file disagree, this file wins.
+Digests below are multi-arch index digests (they resolve to the right image on arm64 and amd64) unless a row says otherwise.
+Verified on 2026-11-29 (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
+
+## Host tools
+
+| Tool | Version used |
+|---|---|
+| kind | v0.33.0 |
+| kubectl | v1.37.0 |
+| helm | v3.22.0 |
+| jq | any 1.6+ (used by the helper scripts) |
+| curl, nc | macOS defaults |
+
+## Container images
+
+| Component | Reference | Index digest | Platforms |
+|---|---|---|---|
+| kind node (Kubernetes v1.37.0) | `kindest/node:v1.37.0` | `sha256:a1ed56cfb0e7b93589bdf97c8cd566405a265939e3620fc4f5de89adff580ae5` | arm64 + amd64 |
+| llm-d inference simulator | `ghcr.io/llm-d/llm-d-inference-sim:v1.2.0` | `sha256:9992453829c0dea8d120b8e0322bb0e4237cbb3c6d9ea3bdce060410c40c91c9` | amd64, arm64 |
+| llm-d router endpoint picker (EPP) | `ghcr.io/llm-d/llm-d-router-endpoint-picker:v1.0.0` | `sha256:024188e998f516879f68532016ca24fabca00afbdcc2af9a61b17634e197df2c` | amd64, arm64 |
+| Tokenizer ("render") service | `vllm/vllm-openai-cpu:v0.21.0` | `sha256:fc78b363009faa519a0adb5f1a287a533a922970f4463e73c00053a4aa2136e8` | amd64, arm64/v8 |
+| agentgateway proxy | `cr.agentgateway.dev/agentgateway:v1.5.0` | `sha256:bf2f339ef326d32def2aaeb44b1b4549801293c19b89e764a4228667d97d9896` | includes linux/arm64 |
+| agentgateway controller | `cr.agentgateway.dev/controller:v1.5.0` | `sha256:319489cb86b7f901a52a3fc532ad07f136c92756f88cf02a4040909e20001120` | includes linux/arm64 |
+| Lab load client (M3 `loadclient` pod; sleeps, runs `spread.py` over `kubectl exec`) | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` (Python 3.12.16, Debian trixie) | `sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` | amd64, arm64/v8 and others. Same pin as the 313 course. Used by `labs/m3/client/loadclient.yaml` |
+| Envoy proxy (M5 Deep Dive only: the Standalone-mode router chart runs it next to the EPP) | `docker.io/envoyproxy/envoy:distroless-v1.33.2` (the tag the chart sets; not digest-pinned in the chart) | `sha256:85500e28ed088ec39ff0adc1be3d358a8ad062926aaa62c36b28bde00919e4e8` | amd64, arm64 (index inspected 2026-12-01) |
+
+Notes:
+- The sim, EPP and render images are referenced in the manifests as `tag@digest`, so a tag move upstream cannot change what you run.
+- The EPP image is set by the router chart (`tag: v1.0.0`); the chart itself is pinned by version below. It is not digest-pinned in the chart values.
+- `vllm-openai-cpu:v0.21.0` is the tag the simulator's own kv-cache manifest uses at v1.2.0. The chart's built-in tokenizer sidecar default is `v0.31.0`; we do not use that sidecar. Other tags (v0.31.0 `sha256:495c84fe...`, v0.34.0 `sha256:1640fdc2...`) exist for arm64 but were not tested here.
+- The render image is large (about 825 MB compressed). The first pull took 4 min 41 s on this machine.
+
+## Helm charts
+
+| Chart | Version | Chart digest |
+|---|---|---|
+| `oci://ghcr.io/llm-d/charts/llm-d-router-gateway` | v1.0.0 | `sha256:0a16af45be7457acea1d5df2a3e2b7da7583ad65efcb30a65bbd6f2fd8f6ea4e` |
+| `oci://cr.agentgateway.dev/charts/agentgateway-crds` | v1.5.0 | `sha256:3a6cf44559c612ac8afb7f867aace69bbd4cdba765f1def6377b7a3186c603e3` |
+| `oci://cr.agentgateway.dev/charts/agentgateway` | v1.5.0 (`--set inferenceExtension.enabled=true`) | `sha256:9216ce83965ad2ce0888014d14aac5e71333fd9d4057cd167da92b37630fbee1` |
+| `oci://ghcr.io/llm-d/charts/llm-d-router-standalone` (M5 Deep Dive: release `sa`, namespace `opsmate-standalone`, values in `labs/m5/standalone/`) | v1.0.0 | `sha256:c1d1af55382ef1097188d188070385c6de02b771f34681678e658a59e975024c` |
+
+The Standalone chart is used only in the M5 Deep Dive. The main platform uses the Gateway chart.
+
+## CRDs (applied with kubectl)
+
+| What | URL | sha256 of the file on 2026-11-29 |
+|---|---|---|
+| Gateway API v1.6.2 (standard channel) | https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.6.2/standard-install.yaml | `faede450fa178126aba41337737b97d351ebe87d93c910237ce1e072d1ca40d9` |
+| Gateway API Inference Extension v1.6.2 (InferencePool `inference.networking.k8s.io/v1`) | https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/v1.6.2/v1-manifests.yaml | `f410dfca474608c02903087b47f1ac081706dfb6dfe7f83d00a7cc7e00c4ad0d` |
+| llm-d router CRDs v1.0.0 (InferenceObjective `llm-d.ai/v1`, InferenceModelRewrite `llm-d.ai/v1alpha2`) | https://github.com/llm-d/llm-d-router/releases/download/v1.0.0/manifests.yaml | `bae0ae787ec97494ff21933882810fb49bdec88b2cf6fe14539ffeedd2ba21e3` |
+
+`v1-manifests.yaml` of the router release contains only the InferenceObjective CRD; we apply the full `manifests.yaml`.
+Server-side apply is needed for the Gateway API file (it is over 1 MB).
+
+## Configuration conventions
+
+| Thing | Value |
+|---|---|
+| kind cluster / kubectl context | `opsmate` / `kind-opsmate` |
+| Namespace | `opsmate` |
+| Model name (sim `--model`, render service, EPP `token-producer`, client requests) | `opsmate-chat` (must be the same everywhere, see spike report G3) |
+| Helm release of the router | `opsmate` (so the pool is `opsmate`, the router Deployment is `opsmate-epp`) |
+| Gateway | `inference-gateway` (class `agentgateway`), reached with `kubectl port-forward svc/inference-gateway 8080:80` |
+| EndpointPickerConfig API | `llm-d.ai/v1` |
+| Router built-in filter (M6, checked in the v1.0.0 source and in the router log) | `utilization-detector`, added to every scheduling profile by default: drops a pod with queue depth 5 or more, KV cache use 0.8 or more, or metrics older than 200 ms; keeps all pods if it would drop them all |
+| Router scrape timing (M6 Deep Dive) | `--refresh-metrics-interval` default 50 ms (floor 50 ms); `metrics-data-source` parameter `interval` is rounded to a multiple of it; `--metrics-staleness-threshold` default 2 s is a separate setting |
+| `token-load-scorer` default `queueThresholdTokens` (M6) | 4194304; score = `1 - tokens / threshold`. The Deep Dive's `token-output` policy needs router flag `allow-experimental-plugins` (chart value `router.epp.flags.allow-experimental-plugins: true`) because `outlen-bucket` is Alpha in v1.0.0 |
+| Router Deployment strategy (M6) | `Recreate`, one replica: a config the router rejects at start-up means no router, and agentgateway answers 500 `ext_proc failed` until `helm rollback` |
+| M6 values files and helpers | `labs/m6/` (`queue-off`, `broken-ref`, `broken-type`, `mix.sh`, `park.sh`, `explain.sh`, `decisions.sh`, `report.sh`) and `labs/m6/deep-dive/` (`queue-only`, `token-prompt`, `token-output`, `token-output-noflag`, `queue-stale`); no new image |

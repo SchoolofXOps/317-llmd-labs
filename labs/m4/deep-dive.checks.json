@@ -1,0 +1,11 @@
+{
+  "checks": [
+    {"id": "dd-failclosed-removes-fallback", "describe": "failOpen=false renders failure_mode_allow false", "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v1.0.0 --namespace opsmate -f labs/m4/opsmate-pool.values.yaml --set router.proxy.failOpen=false", "assert": {"contains": "failure_mode_allow: false"}, "weight": 2},
+    {"id": "dd-failclosed-no-fallback", "describe": "failOpen=false has no fallback cluster", "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v1.0.0 --namespace opsmate -f labs/m4/opsmate-pool.values.yaml --set router.proxy.failOpen=false", "assert": {"absent": "inference_pool_fallback"}, "weight": 2},
+    {"id": "dd-failopen-has-fallback", "describe": "default standalone render has the fallback cluster", "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-standalone --version v1.0.0 --namespace opsmate -f labs/m4/opsmate-pool.values.yaml", "assert": {"contains": "name: inference_pool_fallback"}, "weight": 2},
+    {"id": "dd-pool-failclose", "describe": "gateway chart accepts FailClose", "run": "helm template opsmate oci://ghcr.io/llm-d/charts/llm-d-router-gateway --version v1.0.0 --namespace opsmate -f labs/m4/opsmate-pool.values.yaml --set router.inferencePool.failureMode=FailClose", "assert": {"matches": "^    failureMode: FailClose$"}, "weight": 1},
+    {"id": "dd-crd-enum", "describe": "CRD enum lists FailOpen and FailClose", "run": "curl -sSL https://github.com/kubernetes-sigs/gateway-api-inference-extension/releases/download/v1.6.2/v1-manifests.yaml", "assert": {"matches": "- FailOpen\\n +- FailClose"}, "weight": 1},
+    {"id": "dd-extproc-source", "describe": "EPP handles six ext_proc message types", "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d-router/v1.0.0/pkg/epp/handlers/server.go", "assert": {"matches": "case \\*extProcPb\\.ProcessingRequest_ResponseTrailers:"}, "weight": 2},
+    {"id": "dd-chunk-limit", "describe": "request body is re-streamed in 62000-byte chunks", "run": "curl -sSL https://raw.githubusercontent.com/llm-d/llm-d-router/v1.0.0/pkg/common/envoy/chunking.go", "assert": {"contains": "BodyByteLimit = 62000"}, "weight": 1}
+  ]
+}

@@ -1,0 +1,18 @@
+# Make every sim pod behave like a model server that needs time to load weights:
+# --startup-duration=30s makes /health/ready return 503 for 30 seconds after the process starts,
+# and the readiness probe is pointed at that path. Lab number: a 70B model takes minutes.
+spec:
+  template:
+    spec:
+      containers:
+        - name: sim
+          args:
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4
+            - --time-to-first-token=200ms
+            - --inter-token-latency=20ms
+            - --startup-duration=30s
+          readinessProbe:
+            httpGet: {path: /health/ready, port: 8000}
+            periodSeconds: 2

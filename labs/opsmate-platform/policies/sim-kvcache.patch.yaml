@@ -1,0 +1,19 @@
+# Strategic-merge patch for Deployment/sim: turns on the KV-cache simulation and ZMQ events.
+# (args is replaced as a whole list, so the base flags are repeated here.)
+spec:
+  template:
+    spec:
+      containers:
+        - name: sim
+          args:
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4
+            - --time-to-first-token=200ms
+            - --inter-token-latency=20ms
+            - --enable-kvcache              # bare flag: do not write "--enable-kvcache true"
+            - --block-size=16               # same as the router's blockSizeTokens
+            - --kv-cache-size=64            # 64 blocks (1024 tokens) per pod: small, so eviction is easy to trigger
+            - --render-url=http://vllm-render:8082
+            - --zmq-endpoint=tcp://*:5556   # "*" = the sim BINDS and the router connects to it
+            - --event-batch-size=1          # publish every event at once (default batches 16)

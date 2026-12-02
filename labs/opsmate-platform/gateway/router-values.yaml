@@ -1,0 +1,21 @@
+# Helm values for the official llm-d-router-gateway chart (v1.0.0).
+# The chart creates three things for us: the InferencePool, the EPP (the router
+# brain) Deployment + Service, and the HTTPRoute that sends gateway traffic to the pool.
+router:
+  modelServers:
+    matchLabels:
+      app: sim                 # the pool = every pod with this label
+  epp:
+    flags:
+      v: 4                     # log verbosity; 4 shows the endpoint scores per request
+      metrics-endpoint-auth: false # lets you curl :9090/metrics (and a simple Prometheus) without a bearer token
+      emit-endpoint-scores: true   # in Envoy-based gateways this adds a scores header; agentgateway does not show it (read the EPP logs)
+    terminationGracePeriodSeconds: 10   # chart default is 130s: an old router pod lingers that long on every policy switch
+    resources:                 # chart default is 8 CPU / 8Gi: far too big for a laptop
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+provider:
+  name: none                   # "none" is the value for agentgateway
+httpRoute:
+  create: true
+  inferenceGatewayName: inference-gateway

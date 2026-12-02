@@ -1,0 +1,67 @@
+{
+  "checks": [
+    {
+      "id": "td-sim-ready",
+      "describe": "Deployment sim still has three Ready replicas",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-svc-endpoints",
+      "describe": "Service sim still has three ready endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-original-settings",
+      "describe": "The Deployment runs the original settings (200ms first token)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "--time-to-first-token=200ms"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-loadclient",
+      "describe": "The lab-only loadclient pod is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-scratch",
+      "describe": "No Deep Dive scratch pod is left",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "sim-scratch"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-only-sim",
+      "describe": "The namespace holds only the sim Deployment and Service",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy,svc,sts,ds,job,cronjob -o name | sort | tr '\\n' ' '",
+      "assert": {
+        "matches": "^deployment\\.apps/sim service/sim\\s*$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-baseline-kept",
+      "describe": "Your baseline files are kept for M6",
+      "run": "test -f labs/m3/results/newconn.json && test -f labs/m3/results/keepalive.json && echo kept",
+      "assert": {
+        "matches": "^kept$"
+      },
+      "weight": 1
+    }
+  ]
+}

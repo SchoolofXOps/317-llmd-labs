@@ -1,0 +1,139 @@
+{
+  "checks": [
+    {
+      "id": "sim-replicas-ready",
+      "describe": "Deployment sim has three Ready replicas",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sim-model-name",
+      "describe": "The simulator serves the one model name opsmate-chat",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "--model=opsmate-chat"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sim-small-concurrency",
+      "describe": "max-num-seqs is the small value 4",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "--max-num-seqs=4"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sim-ttft-restored",
+      "describe": "The first-token setting is back at the original 200ms (Step 6 restore)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "--time-to-first-token=200ms"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sim-readiness-probe",
+      "describe": "The readiness probe calls /health",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].readinessProbe.httpGet.path}'",
+      "assert": {
+        "matches": "^/health$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "svc-selector",
+      "describe": "Service sim selects app=sim (Step 7 fix)",
+      "run": "kubectl --context kind-opsmate -n opsmate get svc sim -o jsonpath='{.spec.selector.app}'",
+      "assert": {
+        "matches": "^sim$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "svc-three-endpoints",
+      "describe": "Service sim has three ready endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "pod-serves-model",
+      "describe": "A replica answers /v1/models with opsmate-chat (read through the API server proxy)",
+      "run": "kubectl --context kind-opsmate get --raw \"/api/v1/namespaces/opsmate/pods/$(kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o jsonpath='{.items[0].metadata.name}'):8000/proxy/v1/models\"",
+      "assert": {
+        "contains": "opsmate-chat"
+      },
+      "weight": 1
+    },
+    {
+      "id": "pod-exposes-metrics",
+      "describe": "A replica exposes vllm:num_requests_running on /metrics",
+      "run": "kubectl --context kind-opsmate get --raw \"/api/v1/namespaces/opsmate/pods/$(kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o jsonpath='{.items[0].metadata.name}'):8000/proxy/metrics\"",
+      "assert": {
+        "contains": "vllm:num_requests_running"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-newconn-complete",
+      "describe": "results/newconn.json: every request succeeded and all three pods are listed",
+      "run": "jq -r '(.ok == .requests) and (.errors == 0) and (.per_pod | length == 3)' labs/m3/results/newconn.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-keepalive-complete",
+      "describe": "results/keepalive.json: every request succeeded and all three pods are listed",
+      "run": "jq -r '(.ok == .requests) and (.errors == 0) and (.per_pod | length == 3)' labs/m3/results/keepalive.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-oneconn-complete",
+      "describe": "results/oneconn.json: every request succeeded and all three pods are listed",
+      "run": "jq -r '(.ok == .requests) and (.errors == 0) and (.per_pod | length == 3)' labs/m3/results/oneconn.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-oneconn-one-pod",
+      "describe": "One keep-alive connection reached exactly one pod",
+      "run": "jq -r '.pods_used' labs/m3/results/oneconn.json",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-newconn-spreads",
+      "describe": "New connections reached at least two pods (the exact split is not checked)",
+      "run": "jq -r '.pods_used >= 2' labs/m3/results/newconn.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "baseline-work-recorded",
+      "describe": "Per-pod generation tokens were recorded from the pods' own metrics",
+      "run": "jq -r '[.per_pod[].generation_tokens] | add > 0' labs/m3/results/newconn.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    }
+  ]
+}

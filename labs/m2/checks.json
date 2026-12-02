@@ -1,0 +1,46 @@
+{
+  "checks": [
+    {
+      "id": "scripts-parse",
+      "describe": "measure.py, loadgen.py, analyze.py and check_results.py are present and parse as Python",
+      "run": "python3 -c \"import ast,sys; [ast.parse(open(f).read()) for f in sys.argv[1:]]; print('scripts ok')\" labs/m2/measure.py labs/m2/loadgen.py labs/m2/analyze.py labs/m2/check_results.py",
+      "assert": { "contains": "scripts ok" },
+      "weight": 1
+    },
+    {
+      "id": "recorded-scenarios",
+      "describe": "Shipped recordings: scenario A is saturated with a growing queue, scenario B has moderate utilisation and a bad TTFT tail",
+      "run": "python3 labs/m2/check_results.py scenarios labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 2
+    },
+    {
+      "id": "prefill-grows-with-prompt",
+      "describe": "Learner's per-token run: TTFT for a ~3000-token prompt is at least 20x a short prompt, ITL stays near 40 ms",
+      "run": "python3 labs/m2/check_results.py per-token labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 3
+    },
+    {
+      "id": "fixed-ttft-hides-prompt-length",
+      "describe": "Learner's constant-calculator run: TTFT is flat across prompt lengths",
+      "run": "python3 labs/m2/check_results.py constant labs/m2",
+      "assert": { "contains": "PASS" },
+      "weight": 2
+    },
+    {
+      "id": "digest-pinned-in-lab",
+      "describe": "lab.md pins the simulator image by the verified digest",
+      "run": "grep -c 'sha256:9992453829c0dea8d120b8e0322bb0e4237cbb3c6d9ea3bdce060410c40c91c9' site/docs/m2-llm-inference-concepts/lab.md",
+      "assert": { "matches": "^[1-9][0-9]*$" },
+      "weight": 1
+    },
+    {
+      "id": "teardown-clean",
+      "describe": "No m2-sim container is left behind after Teardown",
+      "run": "docker ps -a --filter name=m2-sim --format '{{.Names}}'; echo done",
+      "assert": { "absent": "m2-sim" },
+      "weight": 1
+    }
+  ]
+}

@@ -1,0 +1,25 @@
+# Deep Dive policy "token-prompt": the only signal is the router's own count of in-flight PROMPT tokens.
+# inflight-load-producer counts them, token-load-scorer scores them. No scraped metric is used in scoring.
+router:
+  epp:
+    pluginsConfigFile: token-prompt.yaml
+    pluginsCustomConfig:
+      token-prompt.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: inflight-load-producer
+        - type: token-load-scorer
+        - type: max-score-picker
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: token-load-scorer
+            weight: 1
+          - pluginRef: max-score-picker

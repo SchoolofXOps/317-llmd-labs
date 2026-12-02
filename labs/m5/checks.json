@@ -1,0 +1,175 @@
+{
+  "checks": [
+    {
+      "id": "crds-installed",
+      "describe": "The Gateway API, InferencePool and llm-d CRDs are installed",
+      "run": "kubectl --context kind-opsmate get crd -o name | grep -E 'httproutes.gateway.networking.k8s.io|inferencepools.inference.networking.k8s.io|inferenceobjectives.llm-d.ai' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gatewayclass-accepted",
+      "describe": "GatewayClass agentgateway is Accepted",
+      "run": "kubectl --context kind-opsmate get gatewayclass agentgateway -o jsonpath='{.status.conditions[?(@.type==\"Accepted\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gateway-proxy-ready",
+      "describe": "The proxy pod agentgateway created for the Gateway is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l gateway.networking.k8s.io/gateway-name=inference-gateway -o jsonpath='{.items[0].status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "route-accepted",
+      "describe": "HTTPRoute opsmate is Accepted by the Gateway",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath='{.status.parents[0].conditions[?(@.type==\"Accepted\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "route-resolved",
+      "describe": "HTTPRoute opsmate has ResolvedRefs=True (Step 9 fix)",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath='{.status.parents[0].conditions[?(@.type==\"ResolvedRefs\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "route-backend",
+      "describe": "HTTPRoute opsmate sends to InferencePool opsmate (Step 9 fix)",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath='{.spec.rules[0].backendRefs[0].kind}/{.spec.rules[0].backendRefs[0].name}'",
+      "assert": {
+        "matches": "^InferencePool/opsmate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "pool-accepted",
+      "describe": "InferencePool opsmate is Accepted",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o jsonpath='{.status.parents[0].conditions[?(@.type==\"Accepted\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "pool-selector",
+      "describe": "The pool selector is app=sim (Step 8 fix)",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o jsonpath='{.spec.selector.matchLabels.app}'",
+      "assert": {
+        "matches": "^sim$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "pool-matches-three-pods",
+      "describe": "The pool's own selector matches three Ready pods",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l \"$(kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o json | jq -r '.spec.selector.matchLabels | to_entries | map(\"\\(.key)=\\(.value)\") | join(\",\")')\" --field-selector=status.phase=Running -o jsonpath='{.items[*].status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true true true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "pool-failure-mode",
+      "describe": "The pool failureMode is back at the chart's FailOpen (Step 10 restore)",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o jsonpath='{.spec.endpointPickerRef.failureMode}'",
+      "assert": {
+        "matches": "^FailOpen$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "epp-ready",
+      "describe": "The Endpoint Picker Deployment has one Ready replica (Step 10 fix)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "epp-default-weights",
+      "describe": "The EPP ConfigMap holds the default profile (prefix-cache-scorer weight 3)",
+      "run": "kubectl --context kind-opsmate -n opsmate get cm opsmate-epp -o jsonpath='{.data.default-plugins\\.yaml}'",
+      "assert": {
+        "contains": "weight: 3"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Deployment sim has three Ready replicas (Step 7 scale-back)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "service-restored",
+      "describe": "Service sim is back with three endpoints (Step 6 restore)",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "request-routed-and-matches",
+      "describe": "Eight requests through the gateway: the EPP's chosen pod equals X-Inference-Pod every time",
+      "run": "bash labs/m5/match.sh 8 | tail -1",
+      "assert": {
+        "matches": "^match: 8/8$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "router-release",
+      "describe": "Helm release opsmate is deployed from llm-d-router-gateway v1.0.0",
+      "run": "helm --kube-context kind-opsmate -n opsmate list -o json | jq -r '.[] | select(.name==\"opsmate\") | \"\\(.status) \\(.chart)\"'",
+      "assert": {
+        "matches": "^deployed llm-d-router-gateway-v1.0.0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "agentgateway-release",
+      "describe": "Helm release agentgateway v1.5.0 is deployed",
+      "run": "helm --kube-context kind-opsmate -n agentgateway-system list -o json | jq -r '.[] | select(.name==\"agentgateway\") | \"\\(.status) \\(.chart)\"'",
+      "assert": {
+        "matches": "^deployed agentgateway-v1.5.0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-helm-drift",
+      "describe": "Live objects equal what Helm rendered (no leftover fault edits)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 3
+    }
+  ]
+}

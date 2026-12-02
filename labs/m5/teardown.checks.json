@@ -1,0 +1,76 @@
+{
+  "checks": [
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is still Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-service-kept",
+      "describe": "The Service sim exists with three endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-injected-faults",
+      "describe": "Selector, backend and failure mode are the chart's values",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferencepool opsmate -o jsonpath='{.spec.selector.matchLabels.app} {.spec.endpointPickerRef.failureMode}'; kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath=' {.spec.rules[0].backendRefs[0].name}'",
+      "assert": {
+        "matches": "^sim FailOpen opsmate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No port-forward to the gateway is left running",
+      "run": "ps aux | grep '[p]ort-forward svc/inference-gateway' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-standalone",
+      "describe": "The Deep Dive namespace opsmate-standalone is gone",
+      "run": "kubectl --context kind-opsmate get ns -o name",
+      "assert": {
+        "absent": "opsmate-standalone"
+      },
+      "weight": 1
+    }
+  ]
+}
