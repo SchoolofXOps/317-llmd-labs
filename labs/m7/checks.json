@@ -1,0 +1,193 @@
+{
+  "checks": [
+    {
+      "id": "router-on-precise-prefix",
+      "describe": "The router runs the precise-prefix policy again after the experiments (Steps 11 and 12)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/precise-prefix.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "router-ready",
+      "describe": "The Endpoint Picker Deployment has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "release-deployed",
+      "describe": "Helm release opsmate is deployed (not failed or pending)",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "render-ready",
+      "describe": "The tokenizer service vllm-render is Ready (Step 2)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy vllm-render -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sims-cache-on",
+      "describe": "The sims run with the KV cache, the shared tokenizer and the event port (Step 3, repaired in Step 12)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r 'map(select(. == \"--enable-kvcache\" or . == \"--render-url=http://vllm-render:8082\" or . == \"--zmq-endpoint=tcp://*:5556\")) | length'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "loadclient-ready",
+      "describe": "The loadclient pod is Ready (Teardown removes it)",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod loadclient -o jsonpath='{.status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-complete",
+      "describe": "Each case has at least three runs (load-aware, approx-prefix, precise-prefix, and the two trade-off cases)",
+      "run": "for c in load-aware approx-prefix precise-prefix tradeoff-precise-prefix tradeoff-precise-balanced; do ls labs/m7/results/$c-[0-9].json 2>/dev/null | wc -l | tr -d ' '; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) ([3-9]|[1-9][0-9]) $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-same-workload",
+      "describe": "Every mix run sent 300 requests from 6 workers over 9 families with seed 7, and none failed",
+      "run": "cat labs/m7/results/load-aware-[0-9].json labs/m7/results/approx-prefix-[0-9].json labs/m7/results/precise-prefix-[0-9].json | jq -s '[.[] | select(.requests != 300 or .seed != 7 or .families != 9 or .workers != 6 or .ok != 300 or .errors != 0)] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-right-policy",
+      "describe": "Each run happened while the router ran the policy named in its label",
+      "run": "cat labs/m7/results/load-aware-[0-9].json labs/m7/results/approx-prefix-[0-9].json labs/m7/results/precise-prefix-[0-9].json | jq -s '[.[] | select(.router_config != \"/config/\" + (.label | sub(\"-[0-9]$\"; \"\")) + \".yaml\")] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "cache-aware-keeps-a-family-together",
+      "describe": "Under load-aware every family used about 3 pods; under approx-prefix and precise-prefix about 1",
+      "run": "jq -s '(map(select(.label | startswith(\"load-aware\")) | .pods_per_family_mean) | min) as $la | (map(select(.label | startswith(\"load-aware\") | not) | .pods_per_family_mean) | max) as $ca | ($la >= 2.5 and $ca <= 1.6)' labs/m7/results/load-aware-[0-9].json labs/m7/results/approx-prefix-[0-9].json labs/m7/results/precise-prefix-[0-9].json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "cache-aware-more-cached-tokens",
+      "describe": "Every approx-prefix and precise-prefix run served a larger share of prompt tokens from cache than every load-aware run",
+      "run": "jq -s '(map(select(.label | startswith(\"load-aware\")) | .hit_ratio) | max) as $la | (map(select(.label | startswith(\"load-aware\") | not) | .hit_ratio) | min) as $ca | ($ca > $la)' labs/m7/results/load-aware-[0-9].json labs/m7/results/approx-prefix-[0-9].json labs/m7/results/precise-prefix-[0-9].json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "asymmetry-moved",
+      "describe": "Step 9: the same prompt went to pod P first and to pod Q after P evicted it",
+      "run": "awk '/^P=/{split($1,a,\"=\");split($2,b,\"=\");P=a[2];Q=b[2]} /^--- /{s=0} /^--- 2\\./{s=2} /^--- 5\\./{s=5} /^pod=/{split($1,c,\"=\"); if(s==2)p2=c[2]; if(s==5)p5=c[2]} END{print (p2==P && p5==Q && P!=Q) ? \"moved\" : \"not moved\"}' labs/m7/results/asymmetry.txt",
+      "assert": {
+        "matches": "^moved$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "tradeoff-cache-only-picks-busy-pod",
+      "describe": "Step 10: with cache weight 10 and no queue scorer, the busy pod got at least 9 of 12 requests in every run",
+      "run": "jq -s 'map(.busy_pod_answers) | min' labs/m7/results/tradeoff-precise-prefix-[0-9].json",
+      "assert": {
+        "matches": "^(9|1[0-2])$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "tradeoff-queue-weight-avoids-busy-pod",
+      "describe": "Step 10: with queue weight 3 against cache weight 2, the busy pod got at most 3 of 12 in every run",
+      "run": "jq -s 'map(.busy_pod_answers) | max' labs/m7/results/tradeoff-precise-balanced-[0-9].json",
+      "assert": {
+        "matches": "^[0-3]$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "diagnose-healthy",
+      "describe": "Step 11: a healthy path shows a score of 10 on the pod that was warmed, with events ingested",
+      "run": "jq '(.top_score == 10) and (.chosen_pod == .warmed_pod) and (.events_ingested > 0)' labs/m7/results/diagnose-healthy.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "diagnose-bad-port",
+      "describe": "Step 11: a wrong event port shows zero events ingested, all scores 0 and connect errors in the router log",
+      "run": "jq '(.events_ingested == 0) and (.top_score == 0) and (.subscriber_connect_errors > 0)' labs/m7/results/diagnose-bad-port.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "diagnose-port-repaired",
+      "describe": "Step 11: after the repair the score is 10 again",
+      "run": "jq '(.top_score == 10) and (.events_ingested > 0)' labs/m7/results/diagnose-port-repaired.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "diagnose-tokenizer-mismatch",
+      "describe": "Step 12: with a tokenizer mismatch events are ingested, no block is matched and all scores are 0",
+      "run": "jq '(.events_ingested > 0) and (.blocks_matched == 0) and (.top_score == 0)' labs/m7/results/diagnose-tokenizer-mismatch.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "diagnose-tokenizer-repaired",
+      "describe": "Step 12: after the repair the score is 10 again",
+      "run": "jq '(.top_score == 10) and (.blocks_matched > 0)' labs/m7/results/diagnose-tokenizer-repaired.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-helm-drift",
+      "describe": "Live objects equal what Helm rendered (no leftover manual edits)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    }
+  ]
+}

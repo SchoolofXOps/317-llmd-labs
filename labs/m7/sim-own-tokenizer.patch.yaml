@@ -1,0 +1,19 @@
+# BROKEN ON PURPOSE (M7): the same patch as sim-m7.patch.yaml, but WITHOUT --render-url.
+# The sims tokenize with their own built-in tokenizer, so their cache events carry token ids that differ from the router's.
+spec:
+  template:
+    spec:
+      containers:
+        - name: sim
+          args:
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4
+            - --inter-token-latency=20ms
+            - --prefill-overhead=50ms            # SIMULATED: fixed part of the time to first token
+            - --prefill-time-per-token=3ms       # SIMULATED: time for every prompt token that is NOT in the cache
+            - --enable-kvcache
+            - --block-size=16
+            - --kv-cache-size=64                 # 64 blocks = 1024 tokens per pod
+            - --zmq-endpoint=tcp://*:5556
+            - --event-batch-size=1

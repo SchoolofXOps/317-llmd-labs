@@ -1,0 +1,21 @@
+# Strategic-merge patch for Deployment/sim, used by M7: KV-cache simulation + ZMQ events (as in
+# policies/sim-kvcache.patch.yaml) AND a prefill time that depends on how many prompt tokens are NOT cached.
+# (args is replaced as a whole list, so the base flags are repeated here.)
+spec:
+  template:
+    spec:
+      containers:
+        - name: sim
+          args:
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4
+            - --inter-token-latency=20ms
+            - --prefill-overhead=50ms            # SIMULATED: fixed part of the time to first token
+            - --prefill-time-per-token=3ms       # SIMULATED: time for every prompt token that is NOT in the cache
+            - --enable-kvcache
+            - --block-size=16
+            - --kv-cache-size=64                 # 64 blocks = 1024 tokens per pod
+            - --render-url=http://vllm-render:8082
+            - --zmq-endpoint=tcp://*:5556
+            - --event-batch-size=1

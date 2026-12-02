@@ -2,6 +2,30 @@
 
 All notable changes to this course are recorded here. Versions follow [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- Generated explainer videos for M1 to M6 (56 videos, about 140 minutes): narration in the author's
+  replicated voice, slides animated with reveals timed to the spoken words. Source lives in `video/`
+  (narration, visual cues, config, pipeline). The videos and audio are not in this repository;
+  `video/catalog/` lists every delivered video with its title, order, length and words. Not yet published to learners.
+- Videos: code cards on 59 slides across M1 to M6. Where the narration names a manifest, a field, a command or
+  a line of output, the real lines from the labs appear beside the diagram and the named line is picked out.
+
+### Changed
+- Videos: audio of `m4-components` video 01 recorded again (voice drift in the first take).
+
+## [0.2.0] - 2026-12-02
+
+### Added
+- **M7 Prefix Cache and Cache-Aware Routing:** lesson (with the embedded simulator), lab, 13-question quiz and deep dive. Lab validated on the kind cluster (checks 21/21, teardown 12/12, deep dive 20/20). Measured, with simulated timings: prefix policies raise the cached-token share from 56–58% to 86–88% on a 9-family mix; approximate and precise modes overlap.
+- Lab assets in `labs/m7/`.
+
+### Known issues
+- M7 decks are not built yet.
+- `labs/opsmate-platform/policies/lib.sh` can leave a `kubectl port-forward` running; M7 uses its own fixed helper.
+- `precise-prefix.values.yaml` comment says the router block size must equal the pods'; it need not.
+
 ## [0.1.0] - 2026-12-02
 
 First public preview. About half the modules are complete.

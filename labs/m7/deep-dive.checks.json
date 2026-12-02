@@ -1,0 +1,184 @@
+{
+  "checks": [
+    {
+      "id": "dd-policy-default",
+      "describe": "The platform is back on the default policy, as the lab Teardown leaves it",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-gateway-programmed",
+      "describe": "Gateway inference-gateway is still Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sims-base-flags",
+      "describe": "The sims run their five base flags again (no cache flags, fixed time to first token)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r 'length, (map(select(startswith(\"--time-to-first-token\") or startswith(\"--enable-kvcache\"))) | join(\" \"))' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^5 --time-to-first-token=200ms $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-service-kept",
+      "describe": "The Service sim exists with three endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-render",
+      "describe": "The tokenizer service is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy,svc -o name",
+      "assert": {
+        "absent": "vllm-render"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-loadclient",
+      "describe": "The lab-only loadclient pod is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-depth",
+      "describe": "Part 1: with X holding the first half and Y only the second half behind other text, the router chose X",
+      "run": "jq '(.router_chose == .X_holds_first_half.pod) and (.cached_tokens_there > 0)' labs/m7/results/depth-dd-depth-1.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-overflow-runs",
+      "describe": "Part 2: nine runs of the 24-family mix were saved, three per policy, 400 requests each, each under the right policy",
+      "run": "cat labs/m7/results/dd24-load-aware-[0-9].json labs/m7/results/dd24-approx-prefix-[0-9].json labs/m7/results/dd24-precise-prefix-[0-9].json | jq -s '(length == 9) and ([.[] | select(.requests != 400 or .families != 24 or .errors != 0 or .router_config != \"/config/\" + (.label | sub(\"^dd24-\"; \"\") | sub(\"-[0-9]$\"; \"\")) + \".yaml\")] | length == 0)'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-overflow-cache-aware-hits-more",
+      "describe": "Part 2: both cache-aware policies served a larger share of prompt tokens from cache than load-aware, in every run",
+      "run": "jq -s '(map(select(.label | startswith(\"dd24-load-aware\")) | .hit_ratio) | max) as $la | (map(select(.label | startswith(\"dd24-load-aware\") | not) | .hit_ratio) | min) as $ca | ($ca > $la)' labs/m7/results/dd24-load-aware-[0-9].json labs/m7/results/dd24-approx-prefix-[0-9].json labs/m7/results/dd24-precise-prefix-[0-9].json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-restart-runs",
+      "describe": "Part 3: three keep-the-router and three restart-the-router trials, two passes each",
+      "run": "ls labs/m7/results/dd-keep-[0-9]-[ab].json labs/m7/results/dd-restart-[0-9]-[ab].json | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^12$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-restart-went-cold",
+      "describe": "Part 3: after the router restart the second pass had at least 5 cold requests in every trial; with the router kept it had at most 3",
+      "run": "jq -s '(map(select(.label | test(\"^dd-restart-[0-9]-b$\")) | .cold_requests) | min) as $r | (map(select(.label | test(\"^dd-keep-[0-9]-b$\")) | .cold_requests) | max) as $k | ($r >= 5 and $k <= 3)' labs/m7/results/dd-keep-[0-9]-b.json labs/m7/results/dd-restart-[0-9]-b.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-replace",
+      "describe": "Part 4: the router dropped the subscriber of the deleted pod and opened one for its replacement",
+      "run": "grep -c -e 'Removed KV-events subscriber' -e 'Creating new subscriber' labs/m7/results/replace.txt",
+      "assert": {
+        "matches": "^([2-9]|[1-9][0-9]+)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-block32-tolerated",
+      "describe": "Part 5: a router block size of 32 against pods with 16 still scores 10 on the warmed pod",
+      "run": "jq '(.top_score == 10) and (.chosen_pod == .warmed_pod)' labs/m7/results/diagnose-block-size-32.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-bad-render-zeros",
+      "describe": "Part 5: an unreachable tokenizer service gives all scores 0 and no lookups, with no failed request",
+      "run": "jq '(.top_score == 0) and (.lookups == 0)' labs/m7/results/diagnose-bad-render.json",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-tradeoff-even",
+      "describe": "Part 6: with cache 3 against queue 2 the busy pod got at least 9 of 12 requests in every run",
+      "run": "jq -s 'map(.busy_pod_answers) | min' labs/m7/results/dd-tradeoff-precise-even-[0-9].json",
+      "assert": {
+        "matches": "^(9|1[0-2])$"
+      },
+      "weight": 2
+    }
+  ]
+}

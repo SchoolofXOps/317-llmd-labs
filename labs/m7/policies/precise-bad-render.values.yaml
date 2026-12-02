@@ -1,0 +1,45 @@
+# BROKEN ON PURPOSE (M7): the router asks for tokens at http://vllm-render:9999, where no tokenizer service listens.
+router:
+  epp:
+    pluginsConfigFile: precise-bad-render.yaml
+    pluginsCustomConfig:
+      precise-bad-render.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: token-producer
+          parameters:
+            modelName: opsmate-chat   # same name as the sim's --model and the clients' "model" field
+            vllm:
+              url: http://vllm-render:9999
+        - type: endpoint-notification-source
+        - type: precise-prefix-cache-producer
+          parameters:
+            tokenProcessorConfig:
+              blockSizeTokens: 16                    # must equal the sim's --block-size
+            kvEventsConfig:
+              topicFilter: "kv@"
+              discoverPods: true                     # the router dials each sim pod itself
+              podDiscoveryConfig:
+                socketPort: 5556
+            indexerConfig:
+              kvBlockIndexConfig:
+                enableMetrics: true                  # exposes llm_d_epp_kv_cache_index_* counters
+        - type: prefix-cache-scorer
+          parameters:
+            prefixMatchInfoProducerName: precise-prefix-cache-producer
+        - type: decode-filter
+        - type: max-score-picker
+        - type: single-profile-handler
+        dataLayer:
+          sources:
+          - pluginRef: endpoint-notification-source
+            extractors:
+            - pluginRef: precise-prefix-cache-producer
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: decode-filter
+          - pluginRef: prefix-cache-scorer
+            weight: 10
+          - pluginRef: max-score-picker
