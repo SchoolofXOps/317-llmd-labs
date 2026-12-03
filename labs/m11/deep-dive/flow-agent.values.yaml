@@ -1,0 +1,62 @@
+# Policy "flow-agent" (Deep Dive): policy "flow" plus the agent-identity plugin, which turns an agent's session header into the fairness ID.
+# agent-identity is an Alpha plugin at v1.0.0, so the router needs the flag allow-experimental-plugins (set below).
+# The chart's default scoring (queue 2, KV cache 2, approximate prefix cache 3) plus the flow control layer.
+#   - featureGates: [flowControl] turns the layer on. Without it, a request goes straight to a pod and waits inside the pod.
+#   - concurrency-detector says when the pool is "full": 4 requests in flight per pod. The simulated pods run 4 at a time
+#     (--max-num-seqs=4), so a 5th request on a pod would only queue inside the pod. With 3 pods the pool is full at 12.
+#   - flowControl.defaultRequestTTL is the longest a request may wait in the router's queue (the first-token budget we are
+#     willing to spend waiting). Keep it under the deadline of your clients; the lesson covers the gateway's deadline.
+#   - priorityBands: one queue family per priority. Higher number = served first. Negative = sheddable (may be dropped).
+router:
+  epp:
+    flags:
+      allow-experimental-plugins: true   # agent-identity is Alpha at v1.0.0: without this flag the router refuses to start
+    pluginsConfigFile: flow.yaml
+    pluginsCustomConfig:
+      flow.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        featureGates:
+        - flowControl
+        plugins:
+        - type: queue-scorer
+        - type: kv-cache-utilization-scorer
+        - type: prefix-cache-scorer
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        - type: concurrency-detector
+          parameters:
+            maxConcurrency: 4
+        - type: agent-identity
+        - type: round-robin-fairness-policy
+        - type: fcfs-ordering-policy
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 2
+          - pluginRef: kv-cache-utilization-scorer
+            weight: 2
+          - pluginRef: prefix-cache-scorer
+            weight: 3
+        flowControl:
+          saturationDetector:
+            pluginRef: concurrency-detector
+          defaultRequestTTL: 8s
+          priorityBands:
+          - priority: 100
+            maxRequests: "200"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy
+          - priority: 0
+            maxRequests: "200"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy
+          - priority: -10
+            maxRequests: "50"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy

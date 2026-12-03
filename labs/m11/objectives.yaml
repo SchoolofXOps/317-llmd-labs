@@ -1,0 +1,20 @@
+# Two traffic classes for the one shared endpoint. Higher priority is served first; below 0 means "may be shed".
+apiVersion: llm-d.ai/v1
+kind: InferenceObjective
+metadata:
+  name: interactive
+  namespace: opsmate
+spec:
+  priority: 100
+  poolRefs:
+  - name: opsmate
+---
+apiVersion: llm-d.ai/v1
+kind: InferenceObjective
+metadata:
+  name: background
+  namespace: opsmate
+spec:
+  priority: -10
+  poolRefs:
+  - name: opsmate

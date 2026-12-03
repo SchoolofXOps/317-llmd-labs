@@ -1,0 +1,211 @@
+{
+  "checks": [
+    {
+      "id": "objectives-defined",
+      "describe": "The two InferenceObjectives exist: interactive 100 and background -10",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferenceobjectives.llm-d.ai -o json | jq -r '.items | map(\"\\(.metadata.name)=\\(.spec.priority)\") | sort | join(\" \")'",
+      "assert": {
+        "matches": "^background=-10 interactive=100$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "crd-versions",
+      "describe": "The CRD serves v1 and v1alpha2 and stores v1alpha2",
+      "run": "kubectl --context kind-opsmate get crd inferenceobjectives.llm-d.ai -o json | jq -c '{served: [.spec.versions[] | select(.served) | .name], stored: .status.storedVersions}'",
+      "assert": {
+        "matches": "\"served\":\\[\"v1\",\"v1alpha2\"\\],\"stored\":\\[\"v1alpha2\"\\]"
+      },
+      "weight": 1
+    },
+    {
+      "id": "router-on-flow-policy",
+      "describe": "The router runs the flow policy (config file /config/flow.yaml)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/flow.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gate-on",
+      "describe": "The router config has the flowControl feature gate and the concurrency detector",
+      "run": "kubectl --context kind-opsmate -n opsmate get configmap opsmate-epp -o jsonpath='{.data.flow\\.yaml}' | grep -c -E '^featureGates:|- flowControl$|type: concurrency-detector'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "flow-metrics-live",
+      "describe": "The router exports its flow-control metrics (pool saturation and queue gauges)",
+      "run": "kubectl --context kind-opsmate get --raw /api/v1/namespaces/opsmate/services/opsmate-epp:9090/proxy/metrics | grep -c '^llm_d_epp_flow_control_pool_saturation'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "labelled-request-ok",
+      "describe": "A labelled request is answered 200 and carries the router's queue-time header",
+      "run": "kubectl --context kind-opsmate -n opsmate exec -i loadclient -- env OBJECTIVE=interactive python - < labs/m11/ask.py | head -n 3",
+      "assert": {
+        "matches": "^HTTP 200[\\s\\S]*x-llm-d-flow-queue-duration-ms"
+      },
+      "weight": 2
+    },
+    {
+      "id": "prometheus-ready",
+      "describe": "Prometheus is Ready in namespace monitoring",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy prometheus-server -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "grafana-ready",
+      "describe": "Grafana is Ready in namespace monitoring",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy grafana -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prometheus-has-flow-series",
+      "describe": "Prometheus holds the router's flow-control pool saturation gauge",
+      "run": "kubectl --context kind-opsmate get --raw '/api/v1/namespaces/monitoring/services/prometheus-server:80/proxy/api/v1/query?query=llm_d_epp_flow_control_pool_saturation' | jq -r '.data.result | length'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "single-runs-exist",
+      "describe": "The single runs of Steps 3 to 13 exist in labs/m11/results",
+      "run": "ls labs/m11/results | grep -c -E '^(idle|unmanaged-1|labelled-1|managed-1|full-1|ttl-1|metrics-1|starve-1)\\.jsonl$'",
+      "assert": {
+        "matches": "^8$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "unmanaged-hurts-chat",
+      "describe": "Unmanaged, the chat median first-token time is at least 3 times the idle one",
+      "run": "echo \"$(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/idle.jsonl) $(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/unmanaged-1.jsonl)\" | awk '{print ($2 >= 3 * $1) ? \"yes\" : \"no\"}'",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "labels-shed-agents",
+      "describe": "With labels but no flow control the agents were refused with the old message",
+      "run": "jq -r 'select(.status == 429) | .msg' labs/m11/results/labelled-1.jsonl | grep -c 'system saturated, sheddable request dropped'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "managed-protects-chat",
+      "describe": "Managed, the chat median first-token time is under half the unmanaged one",
+      "run": "echo \"$(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/unmanaged-1.jsonl) $(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/managed-1.jsonl)\" | awk '{print ($2 * 2 < $1) ? \"yes\" : \"no\"}'",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "refusal-reasons-seen",
+      "describe": "Both refusal reasons were seen: rejected-saturated (full band) and rejected-ttl-expired (time-out)",
+      "run": "cat labs/m11/results/full-1.jsonl labs/m11/results/ttl-1.jsonl | jq -r 'select(.status == 429) | .reason' | sort -u | tr '\\n' ' '",
+      "assert": {
+        "matches": "rejected-saturated rejected-ttl-expired"
+      },
+      "weight": 3
+    },
+    {
+      "id": "tenants-runs-alternated",
+      "describe": "Six tenant runs exist: tenants-A-N then tenants-B-N for N = 1 to 3",
+      "run": "ls labs/m11/results | grep -c -E '^tenants-[AB]-[123]\\.jsonl$'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "round-robin-helps-small-team",
+      "describe": "Round robin cut the light team's median queue wait to under half of the shared line's, in every round",
+      "run": "for n in 1 2 3; do a=$(jq -s '[.[] | select(.cls == \"agent\" and .warm == false and .tenant == \"team-b\" and .status == 200 and .queue_ms != null) | .queue_ms] | sort | .[(length / 2 | floor)]' labs/m11/results/tenants-A-$n.jsonl); b=$(jq -s '[.[] | select(.cls == \"agent\" and .warm == false and .tenant == \"team-b\" and .status == 200 and .queue_ms != null) | .queue_ms] | sort | .[(length / 2 | floor)]' labs/m11/results/tenants-B-$n.jsonl); echo \"$a $b\" | awk '{printf \"%s \", ($2 * 2 < $1) ? \"yes\" : \"no\"}'; done",
+      "assert": {
+        "matches": "^yes yes yes $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "classes-runs-alternated",
+      "describe": "Six class runs exist: classes-A-N then classes-B-N for N = 1 to 3",
+      "run": "ls labs/m11/results | grep -c -E '^classes-[AB]-[123]\\.jsonl$'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "managed-beats-unmanaged-each-round",
+      "describe": "In each of the three rounds the managed chat median was lower than the unmanaged one",
+      "run": "for n in 1 2 3; do echo \"$(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/classes-A-$n.jsonl) $(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/classes-B-$n.jsonl)\" | awk '{printf \"%s \", ($2 < $1) ? \"yes\" : \"no\"}'; done",
+      "assert": {
+        "matches": "^yes yes yes $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "tenant-limit-removed",
+      "describe": "No gateway policy is left from Step 11",
+      "run": "kubectl --context kind-opsmate -n opsmate get agentgatewaypolicies.agentgateway.dev -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "starvation-run-exists",
+      "describe": "The starvation run exists and the agents were shed or starved while chat was served",
+      "run": "jq -s '[.[] | select(.cls == \"agent\" and .warm == false)] | {ok: ([.[] | select(.status == 200)] | length), shed: ([.[] | select(.status == 429)] | length)} | if .shed > .ok then \"agents-starved\" else \"agents-served\" end' -r labs/m11/results/starve-1.jsonl",
+      "assert": {
+        "matches": "^agents-starved$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim pods are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    }
+  ]
+}

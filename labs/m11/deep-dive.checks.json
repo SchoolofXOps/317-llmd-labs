@@ -1,0 +1,130 @@
+{
+  "checks": [
+    {
+      "id": "dd-router-back-on-flow",
+      "describe": "The Deep Dive left the router on policy flow",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/flow.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sims-three",
+      "describe": "The sims are back at three Ready replicas",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.spec.replicas}/{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3/3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-values-files",
+      "describe": "The five Deep Dive policy files exist",
+      "run": "ls labs/m11/deep-dive | grep -c -E '^flow-(nogate|holdback|evict|longttl|agent)\\.values\\.yaml$'",
+      "assert": {
+        "matches": "^5$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-nogate-no-queue",
+      "describe": "Without the gate the run had no router queue header and the agents got the old refusal",
+      "run": "echo \"$(jq -s '[.[] | select(.queue_ms != null)] | length' labs/m11/results/dd-nogate.jsonl) $(jq -r 'select(.status == 429) | .msg' labs/m11/results/dd-nogate.jsonl | grep -c 'system saturated, sheddable request dropped')\" | awk '{print ($1 == 0 && $2 > 0) ? \"yes\" : \"no\"}'",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-sample-saturated",
+      "describe": "The second-by-second sample shows the pool saturated at 1.00 with a background queue",
+      "run": "awk '$2 >= 1.0 && $5 > 5 {n++} END {print (n >= 10) ? \"yes\" : \"no\"}' labs/m11/results/dd-sample.txt",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-holdback-runs",
+      "describe": "Six holdback runs exist (A = flow, B = flow-holdback, rounds 1 to 3)",
+      "run": "ls labs/m11/results | grep -c -E '^holdback-[AB]-[123]\\.jsonl$'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-holdback-helps-chat",
+      "describe": "In each round the chat median first-token time was lower with holdback than without",
+      "run": "for n in 1 2 3; do echo \"$(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/holdback-A-$n.jsonl) $(jq -s '[.[] | select(.cls == \"chat\" and .warm == false and .status == 200) | .ttft] | sort | .[(length / 2 | floor)]' labs/m11/results/holdback-B-$n.jsonl)\" | awk '{printf \"%s \", ($2 < $1) ? \"yes\" : \"no\"}'; done",
+      "assert": {
+        "matches": "^yes yes yes $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-evict-runs",
+      "describe": "Six eviction runs exist (A = flow, B = flow-evict, rounds 1 to 3)",
+      "run": "ls labs/m11/results | grep -c -E '^evict-[AB]-[123]\\.jsonl$'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-evict-cancels-agents",
+      "describe": "With eviction on, running agent requests were cancelled: HTTP 500 ext_proc failed, in every B run and in no A run",
+      "run": "for n in 1 2 3; do a=$(cat labs/m11/results/evict-A-$n.jsonl | jq -r 'select(.status == 500) | .msg' | grep -c 'ext_proc failed' || true); b=$(cat labs/m11/results/evict-B-$n.jsonl | jq -r 'select(.status == 500) | .msg' | grep -c 'ext_proc failed' || true); echo \"$a $b\" | awk '{printf \"%s \", ($1 == 0 && $2 > 0) ? \"yes\" : \"no\"}'; done",
+      "assert": {
+        "matches": "^yes yes yes $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-wait-over-ten-seconds",
+      "describe": "With one server and a 60 s TTL, requests waited more than 10 s in the router queue and were all answered 200",
+      "run": "jq -s '[.[] | select(.cls == \"agent\" and .warm == false)] | if ([.[].queue_ms // 0] | max) > 10000 and ([.[] | select(.status != 200)] | length) == 0 then \"yes\" else \"no\" end' -r labs/m11/results/dd-wait.jsonl",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-ttl-header-cannot-extend",
+      "describe": "A client that asked for a 30 s wait was still refused near the 8 s TTL (no refusal later than 12 s)",
+      "run": "jq -s '[.[] | select(.reason == \"rejected-ttl-expired\") | .total] | if length > 0 and (max < 12) then \"yes\" else \"no\" end' -r labs/m11/results/dd-ttlcap.jsonl",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-session-ran",
+      "describe": "The session-ID run exists, and its agents were served",
+      "run": "jq -s '[.[] | select(.cls == \"agent\" and .warm == false and .status == 200)] | length' labs/m11/results/dd-session.jsonl",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    }
+  ]
+}

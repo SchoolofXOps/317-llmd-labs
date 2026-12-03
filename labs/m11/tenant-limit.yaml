@@ -1,0 +1,21 @@
+# A per-tenant ceiling at the GATEWAY, in front of the router: tenant team-a may send at most 5 requests per second.
+# The gateway counts every request that matches the condition, whatever the model servers are doing.
+# Other tenants match no rule and are not limited here.
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: tenant-limit
+  namespace: opsmate
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: opsmate
+  traffic:
+    rateLimit:
+      conditional:
+      - condition: 'request.headers["x-llm-d-inference-fairness-id"] == "team-a"'
+        policy:
+          local:
+          - requests: 5
+            unit: Seconds

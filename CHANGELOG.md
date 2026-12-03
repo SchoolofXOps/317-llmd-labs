@@ -39,6 +39,29 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Videos: the code card on M2 slide 22 pointed four lines too high after the deck embed was added to the
   M2 deep dive. The catalog now records what each card showed, so a later edit is reported.
 
+## [0.6.0] - 2026-12-03
+
+### Added
+- **M11 Multi-Tenancy, Flow Control and Agent Traffic:** lesson (with the embedded simulator), lab, 13-question quiz and deep dive. The router's flow control (priority bands, per-tenant fairness, queue TTL, shedding, eviction), `InferenceObjective` priorities and a per-tenant gateway rate limit ran on the kind cluster. Checks 23/23, deep dive 14/14, teardown 21/21.
+- Measured (simulated seconds, 3 alternating runs, busy host): with flow control the interactive first-token median fell from 2.02–2.98 to 0.45–0.50; agent medians and throughput overlap. Round-robin fairness cut the light tenant's queue wait from 1.16–1.32 to 0.11–0.13.
+- Lab assets in `labs/m11/`.
+
+### Fixed
+- M11 simulator: with flow control off it no longer shows a reason header the real router does not send.
+
+### Known issues
+- M11 decks are not built yet.
+- Behind agentgateway v1.5.0 an evicted request reaches the client as HTTP 500, not the 429 the router docs describe.
+
+## [0.5.1] - 2026-12-03
+
+### Added
+- M10 whiteboard decks: concept deck (63 slides) and deep-dive deck (8 slides), embedded on the M10 pages.
+
+### Fixed
+- M10 lab Step 7: the open- and closed-loop p95 figures now match the captured output and are marked as one run each.
+- M10 lab Step 14: memory figures are stated as per-pod working sets.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added
@@ -47,7 +70,6 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Lab assets in `labs/m10/`; Grafana and the collector pinned in `PINS.md`.
 
 ### Known issues
-- M10 decks are not built yet.
 - Behind agentgateway v1.5.0 the router's own error counter counts every request as an error (cause not confirmed); the lab takes the error ratio from the gateway.
 - inference-perf is installed from PyPI at lab time (its image is amd64 only); its dependencies are not pinned.
 

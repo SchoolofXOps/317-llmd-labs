@@ -1,0 +1,56 @@
+# Policy "flow-nogate" (Deep Dive): policy "flow" with the featureGates lines REMOVED, the mistake of adding a flowControl section and forgetting the gate.
+# The chart's default scoring (queue 2, KV cache 2, approximate prefix cache 3) plus the flow control layer.
+#   - featureGates: [flowControl] turns the layer on. Without it, a request goes straight to a pod and waits inside the pod.
+#   - concurrency-detector says when the pool is "full": 4 requests in flight per pod. The simulated pods run 4 at a time
+#     (--max-num-seqs=4), so a 5th request on a pod would only queue inside the pod. With 3 pods the pool is full at 12.
+#   - flowControl.defaultRequestTTL is the longest a request may wait in the router's queue (the first-token budget we are
+#     willing to spend waiting). Keep it under the deadline of your clients; the lesson covers the gateway's deadline.
+#   - priorityBands: one queue family per priority. Higher number = served first. Negative = sheddable (may be dropped).
+router:
+  epp:
+    pluginsConfigFile: flow.yaml
+    pluginsCustomConfig:
+      flow.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: queue-scorer
+        - type: kv-cache-utilization-scorer
+        - type: prefix-cache-scorer
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        - type: concurrency-detector
+          parameters:
+            maxConcurrency: 4
+        - type: round-robin-fairness-policy
+        - type: fcfs-ordering-policy
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 2
+          - pluginRef: kv-cache-utilization-scorer
+            weight: 2
+          - pluginRef: prefix-cache-scorer
+            weight: 3
+        flowControl:
+          saturationDetector:
+            pluginRef: concurrency-detector
+          defaultRequestTTL: 8s
+          priorityBands:
+          - priority: 100
+            maxRequests: "200"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy
+          - priority: 0
+            maxRequests: "200"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy
+          - priority: -10
+            maxRequests: "50"
+            fairnessPolicyRef: round-robin-fairness-policy
+            orderingPolicyRef: fcfs-ordering-policy
