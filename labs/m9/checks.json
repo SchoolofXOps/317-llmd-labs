@@ -1,0 +1,211 @@
+{
+  "checks": [
+    {
+      "id": "router-on-autoscale",
+      "describe": "The router runs the autoscale policy (the default scoring plus inflight-load-producer)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/autoscale.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "router-ready",
+      "describe": "The Endpoint Picker Deployment has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "release-deployed",
+      "describe": "Helm release opsmate is deployed (not failed or pending)",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prometheus-ready",
+      "describe": "Prometheus server is Ready in namespace monitoring",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy prometheus-server -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prometheus-scrapes-router",
+      "describe": "Prometheus has the router target up",
+      "run": "bash labs/m9/q.sh 'count(up{job=\"opsmate-epp\"} == 1)'",
+      "assert": {
+        "matches": "^1 "
+      },
+      "weight": 2
+    },
+    {
+      "id": "keda-ready",
+      "describe": "KEDA operator, metrics server and webhooks are all Ready",
+      "run": "kubectl --context kind-opsmate -n keda get deploy -o jsonpath='{.items[*].status.readyReplicas}'",
+      "assert": {
+        "matches": "^1 1 1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "scaledobject-ready",
+      "describe": "ScaledObject sim-inflight is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get scaledobject sim-inflight -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "scaledobject-guarded",
+      "describe": "The trigger query is the guarded one (clamp_min around the metric)",
+      "run": "kubectl --context kind-opsmate -n opsmate get scaledobject sim-inflight -o jsonpath='{.spec.triggers[0].metadata.query}'",
+      "assert": {
+        "matches": "^sum\\(clamp_min\\(llm_d_epp_inflight_requests\\{job=\"opsmate-epp\"\\}, 0\\)\\)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "hpa-bounds",
+      "describe": "KEDA made an HPA with 3 to 6 replicas",
+      "run": "kubectl --context kind-opsmate -n opsmate get hpa keda-hpa-sim-inflight -o jsonpath='{.spec.minReplicas}-{.spec.maxReplicas}'",
+      "assert": {
+        "matches": "^3-6$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sims-coldstart",
+      "describe": "The sims run with a 30 s start-up and a readiness probe on /health/ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '.spec.template.spec.containers[0] | (.args | index(\"--startup-duration=30s\") != null), .readinessProbe.httpGet.path' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^true /health/ready $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Between three and six sim pods are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^[3-6]$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "loadclient-running",
+      "describe": "The load client pod is Running",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod loadclient -o jsonpath='{.status.phase}'",
+      "assert": {
+        "matches": "^Running$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-fixed",
+      "describe": "Three fixed-fleet runs exist and none had a failed request",
+      "run": "grep -h '^load-summary' labs/m9/results/fixed-1.load.log labs/m9/results/fixed-2.load.log labs/m9/results/fixed-3.load.log | grep -c 'errors=0'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-scaled",
+      "describe": "Three autoscaled runs exist and none had a failed request",
+      "run": "grep -h '^load-summary' labs/m9/results/scale-1.load.log labs/m9/results/scale-2.load.log labs/m9/results/scale-3.load.log | grep -c 'errors=0'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "scaled-added-pods",
+      "describe": "Every autoscaled run reached 5 or 6 Ready pods",
+      "run": "for i in 1 2 3; do awk -F'\\t' 'NR>1 && $4+0>m {m=$4+0} END {print m}' labs/m9/results/scale-$i.timeline.tsv; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^[56] [56] [56] $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "scaled-back-to-min",
+      "describe": "Every autoscaled run ended back at 3 Ready pods",
+      "run": "for i in 1 2 3; do tail -n 1 labs/m9/results/scale-$i.timeline.tsv | cut -f4; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^3 3 3 $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "cold-start-visible",
+      "describe": "In every run the new pods needed at least 20 s from the HPA's decision to Ready (the 30 s start-up)",
+      "run": "bash labs/m9/lag.sh scale-1 scale-2 scale-3 | awk 'NR>1 {print $6}' | grep -cE '^([2-9][0-9]|[1-9][0-9]{2})s$'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "new-pods-underserved",
+      "describe": "In every run the new pods took less than their fair share of the answers in their first 30 s",
+      "run": "bash labs/m9/share.sh scale-1 scale-2 scale-3 | awk 'NR>1 {s=$4+0; f=$8+0; if (s < f) n++} END {print n+0}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "drain-graceful-clean",
+      "describe": "Ordinary deletes lost no request",
+      "run": "cat labs/m9/results/drain-1.load.log labs/m9/results/drain-2.load.log labs/m9/results/drain-3.load.log | grep -v '^load-' | awk '$2 != 200' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "drain-forced-ran",
+      "describe": "Three forced-delete runs exist and each finished its load",
+      "run": "grep -h '^load-summary' labs/m9/results/drain-force-1.load.log labs/m9/results/drain-force-2.load.log labs/m9/results/drain-force-3.load.log | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "placement-demo-exists",
+      "describe": "The place-demo Deployment from Step 11 exists",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy place-demo -o name",
+      "assert": {
+        "matches": "^deployment.apps/place-demo$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "fake-gpu-counter",
+      "describe": "The node advertises the two-GPU counter of Step 11",
+      "run": "kubectl --context kind-opsmate get node opsmate-control-plane -o jsonpath='{.status.capacity.nvidia\\.com/gpu}'",
+      "assert": {
+        "matches": "^2$"
+      },
+      "weight": 1
+    }
+  ]
+}

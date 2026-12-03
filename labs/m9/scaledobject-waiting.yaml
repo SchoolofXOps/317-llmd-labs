@@ -1,0 +1,38 @@
+# DEEP DIVE VARIANT: scale on the model servers' own queue instead of the router's in-flight count.
+# KEDA turns this object into an HPA named keda-hpa-sim-waiting.
+#
+# query      sum(vllm:num_requests_waiting{job="sim"}): requests that sit inside a pod because every one of its slots is
+#            busy (--max-num-seqs=4), summed over all pods. It stays 0 until a pod is full, so it reacts later than
+#            requests in flight.
+# threshold  2, metricType AverageValue: replicas = ceil(waiting / 2). Same bounds and timings as scaledobject.yaml.
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sim-waiting
+  namespace: opsmate
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sim
+  minReplicaCount: 3
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Percent, value: 100, periodSeconds: 15}
+        scaleDown:
+          stabilizationWindowSeconds: 30
+          policies:
+            - {type: Pods, value: 1, periodSeconds: 15}
+  triggers:
+    - type: prometheus
+      name: pods-waiting
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local:80
+        query: sum(vllm:num_requests_waiting{job="sim"})
+        threshold: "2"

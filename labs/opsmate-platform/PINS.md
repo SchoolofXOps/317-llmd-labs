@@ -2,7 +2,7 @@
 
 Everything the labs install is listed here, by tag **and** digest. If a lab command and this file disagree, this file wins.
 Digests below are multi-arch index digests (they resolve to the right image on arm64 and amd64) unless a row says otherwise.
-Verified on 2026-11-29 (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
+Verified on 2026-11-29 (M9 rows: 2026-12-02) (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
 
 ## Host tools
 
@@ -27,6 +27,11 @@ Verified on 2026-11-29 (macOS arm64, Rancher Desktop, kind v0.33.0). See `planni
 | Lab load client (M3 `loadclient` pod; sleeps, runs `spread.py` over `kubectl exec`) | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` (Python 3.12.16, Debian trixie) | `sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` | amd64, arm64/v8 and others. Same pin as the 313 course. Used by `labs/m3/client/loadclient.yaml` |
 | Envoy proxy (M5 Deep Dive only: the Standalone-mode router chart runs it next to the EPP) | `docker.io/envoyproxy/envoy:distroless-v1.33.2` (the tag the chart sets; not digest-pinned in the chart) | `sha256:85500e28ed088ec39ff0adc1be3d358a8ad062926aaa62c36b28bde00919e4e8` | amd64, arm64 (index inspected 2026-12-01) |
 | llm-d routing sidecar (M8, decode pods; image name at v1.0.0 is `llm-d-router-disagg-sidecar`) | `ghcr.io/llm-d/llm-d-router-disagg-sidecar:v1.0.0` | `sha256:83cdf20199485329baca89b69d78f695735855ed93412aeaeec325d2374ced04` | amd64, arm64 (arm64 manifest `sha256:ca59f0bd799e49eda8c77f128a2473e70cbf27ce9a3b54fef0176ef5e9b25d6e`; index inspected 2026-12-02; ran on arm64 with sim v1.2.0) |
+| Prometheus server (M9, namespace `monitoring`; M10 reuses it) | `quay.io/prometheus/prometheus:v3.15.0` | `sha256:efd719c99d83b060d9daefdcf00360461adf279f45ef5391f8d111892118753e` | amd64, arm64 (index inspected 2026-12-02); referenced by digest in `monitoring/prometheus-values.yaml` |
+| Prometheus config reloader (sidecar of the chart's server pod) | `quay.io/prometheus-operator/prometheus-config-reloader:v0.94.1` | `sha256:06b52bd4dbe3ed6dd5905aadaf8b9987d9da4c31d37bb86deaadae68cee2d26b` | amd64, arm64; referenced by digest in `monitoring/prometheus-values.yaml` |
+| KEDA operator (M9, namespace `keda`) | `ghcr.io/kedacore/keda:2.21.1` | `sha256:d09d92c0a310e3057a3c54df387b99abf2bf31352218dbe1adcb00e807886488` | amd64, arm64; referenced by digest in `autoscaling/keda-values.yaml` |
+| KEDA metrics API server | `ghcr.io/kedacore/keda-metrics-apiserver:2.21.1` | `sha256:747e376b3e80dc4f72bf4f7043f47cc4cdb56f34b1aed9531789f474996e1c84` | amd64, arm64; by digest |
+| KEDA admission webhooks | `ghcr.io/kedacore/keda-admission-webhooks:2.21.1` | `sha256:5f4b0b0f7831b9f53738be85e99449a1747a5effa970305fe602455ab0f4fcd3` | amd64, arm64; by digest |
 
 Notes:
 - The sim, EPP and render images are referenced in the manifests as `tag@digest`, so a tag move upstream cannot change what you run.
@@ -42,6 +47,8 @@ Notes:
 | `oci://cr.agentgateway.dev/charts/agentgateway-crds` | v1.5.0 | `sha256:3a6cf44559c612ac8afb7f867aace69bbd4cdba765f1def6377b7a3186c603e3` |
 | `oci://cr.agentgateway.dev/charts/agentgateway` | v1.5.0 (`--set inferenceExtension.enabled=true`) | `sha256:9216ce83965ad2ce0888014d14aac5e71333fd9d4057cd167da92b37630fbee1` |
 | `oci://ghcr.io/llm-d/charts/llm-d-router-standalone` (M5 Deep Dive: release `sa`, namespace `opsmate-standalone`, values in `labs/m5/standalone/`) | v1.0.0 | `sha256:c1d1af55382ef1097188d188070385c6de02b771f34681678e658a59e975024c` |
+| `oci://ghcr.io/prometheus-community/charts/prometheus` (M9: release `prometheus`, namespace `monitoring`, values `monitoring/prometheus-values.yaml`; server only) | 29.36.2 (app v3.15.0) | `sha256:26503341a6fe4a4c929ca15e65698219fd4f545dc49d7d53b0c0c3131e236653` (OCI manifest digest, checked by `monitoring/install.sh`) |
+| `https://kedacore.github.io/charts` chart `keda` (M9: release `keda`, namespace `keda`, values `autoscaling/keda-values.yaml`) | 2.21.1 | file sha256 `76b45621e48e18c9872cdc0c46295e4cbac1236fd379d06bca38ef91d8fb883e` (checked by `autoscaling/install.sh`; the chart repo is not OCI, so this is the digest of the `.tgz`) |
 
 The Standalone chart is used only in the M5 Deep Dive. The main platform uses the Gateway chart.
 
@@ -73,3 +80,5 @@ Server-side apply is needed for the Gateway API file (it is over 1 MB).
 | M6 values files and helpers | `labs/m6/` (`queue-off`, `broken-ref`, `broken-type`, `mix.sh`, `park.sh`, `explain.sh`, `decisions.sh`, `report.sh`) and `labs/m6/deep-dive/` (`queue-only`, `token-prompt`, `token-output`, `token-output-noflag`, `queue-stale`); no new image |
 | M8 files (prefill/decode disaggregation) | `labs/m8/`: pools in `pd/` (`prefill.yaml`, `decode.yaml`, `sidecar-trace.patch.yaml`), `sim-per-token.patch.yaml`, policies `pd`, `pd-always`, `pd-rollout` in `policies/`, helpers `run.sh`, `report.sh`, `trace.sh`, `sweep.sh`, `probe.sh`, `direct.sh`, `counters.sh`, `policy.sh`, `catch-up.sh`; the sidecar image is the only new image. It is pinned by tag and digest in `pd/decode.yaml`. The router chart's own image tag is unchanged |
 | M8 role label and the rollout screener | role label `llm-d.ai/role` = `prefill` or `decode` (router v1.0.0 `decode-filter` also keeps pods WITHOUT the label). `disaggregatedset-rollout-screener` is Alpha in v1.0.0 and needs router flag `allow-experimental-plugins` (set in `policies/pd-rollout.values.yaml`) |
+| M9 files (autoscaling and placement) | `labs/m9/`: router policy `autoscale` (`policies/autoscale.values.yaml`: the chart's default scoring plus `inflight-load-producer`), `scaledobject.yaml` (KEDA, trigger on `llm_d_epp_inflight_requests`, threshold 3 per replica, 3 to 6 replicas), `sim-coldstart.patch.yaml` (`--startup-duration=30s` and a readiness probe on `/health/ready`), `load.py`, helpers `burst.sh`, `latency.sh`, `share.sh`, `newpod.sh`, `cpu.sh`, `policy.sh`, `catch-up.sh`, `lib.sh`. Prometheus (`monitoring/`) and KEDA (`autoscaling/`) are installed by the scripts in `labs/opsmate-platform/` and removed by the M9 Teardown |
+| M9 pinning honesty | The Prometheus and KEDA images are pinned by digest in their values files. The Prometheus chart is pulled by version and its manifest digest is checked; the KEDA chart is checked by the sha256 of the file. The python image of the load client is the M3 pin. No other image is new |

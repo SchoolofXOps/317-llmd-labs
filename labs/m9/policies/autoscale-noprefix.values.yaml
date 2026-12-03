@@ -1,0 +1,26 @@
+# Deep Dive policy "autoscale-noprefix": the policy "autoscale" without prefix-cache-scorer (queue 2, KV cache 2 only).
+# It exists to test one claim: a pod that has just started is under-used because its prefix cache is empty.
+router:
+  epp:
+    pluginsConfigFile: autoscale-noprefix.yaml
+    pluginsCustomConfig:
+      autoscale-noprefix.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: inflight-load-producer
+        - type: queue-scorer
+        - type: kv-cache-utilization-scorer
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 2
+          - pluginRef: kv-cache-utilization-scorer
+            weight: 2

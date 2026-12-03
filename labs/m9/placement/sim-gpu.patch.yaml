@@ -1,0 +1,10 @@
+# Deep Dive: every model-server replica asks for one (fake) GPU. With the node advertising four, the HPA's wish for six
+# replicas ends with two Pending pods.
+spec:
+  template:
+    spec:
+      containers:
+        - name: sim
+          resources:
+            requests: {nvidia.com/gpu: "1"}
+            limits: {nvidia.com/gpu: "1"}

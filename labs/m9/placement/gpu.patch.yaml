@@ -1,0 +1,10 @@
+# Three replicas that each ask for one "GPU". The node advertises two (a fake counter), so the third replica cannot be placed.
+spec:
+  replicas: 3
+  template:
+    spec:
+      containers:
+        - name: sim
+          resources:
+            requests: {nvidia.com/gpu: "1"}
+            limits: {nvidia.com/gpu: "1"}

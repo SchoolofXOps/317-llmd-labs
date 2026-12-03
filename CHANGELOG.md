@@ -25,15 +25,30 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Videos: the code card on M2 slide 22 pointed four lines too high after the deck embed was added to the
   M2 deep dive. The catalog now records what each card showed, so a later edit is reported.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+- **M9 Autoscaling and Workload Placement:** lesson, lab, 13-question quiz and deep dive. Prometheus, KEDA and the HPA it creates ran on the kind cluster, scaling the model servers from the router's in-flight metric. Checks 23/23, deep dive 18/18, teardown 21/21.
+- Measured (simulated seconds): CPU does not track the queue; a scale-up decision takes 11–17 s and new pods are Ready 33–60 s later; latency with and without scaling overlaps on this short burst; new pods get 9–22% of answers while the prefix scorer favours warm pods.
+- Lab assets in `labs/m9/`; Prometheus and KEDA pinned in `PINS.md`.
+
+### Changed
+- The draft autoscaling files under `labs/opsmate-platform/autoscaling/` moved into `labs/m9/`.
+
+### Known issues
+- M9 decks are not built yet.
+
+## [0.3.1] - 2026-12-02
+
+### Added
+- M8 whiteboard decks: concept deck (51 slides) and deep-dive deck (8 slides), embedded on the M8 pages.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
 - **M8 Prefill/Decode Disaggregation:** lesson (with the embedded simulator), lab, 12-question quiz and deep dive. The real disaggregated path (llm-d routing sidecar v1.0.0, role-labelled pools, two router profiles) ran on the kind cluster; model, latencies and KV transfer are simulated. Checks 26/26, deep dive 23/23, teardown 14/14.
 - Measured (simulated seconds): on this fleet the split costs long prompts about 0.19 s at light load and lowers throughput at heavy load; short prompts overlap. The pages state when the split does not pay.
 - Lab assets in `labs/m8/`; sidecar image pinned by tag and digest.
-
-### Known issues
-- M8 decks are not built yet.
 
 ## [0.2.1] - 2026-12-02
 

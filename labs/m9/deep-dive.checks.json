@@ -1,0 +1,166 @@
+{
+  "checks": [
+    {
+      "id": "dd-router-autoscale",
+      "describe": "The router runs the autoscale policy again (Part 3 restored it)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/autoscale.yaml$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-scaledobject-guarded",
+      "describe": "ScaledObject sim-inflight is Ready and uses the guarded query (Part 4 restored it)",
+      "run": "kubectl --context kind-opsmate -n opsmate get scaledobject sim-inflight -o jsonpath='{.status.conditions[?(@.type==\"Ready\")].status} {.spec.triggers[0].metadata.query}'",
+      "assert": {
+        "matches": "^True sum\\(clamp_min\\("
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-sims-clean",
+      "describe": "The sims have the 30 s start-up, the readiness path and no GPU request (Part 5 restored them)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '.spec.template.spec.containers[0] | ((.args | index(\"--startup-duration=30s\")) != null), .readinessProbe.httpGet.path, (.resources.requests[\"nvidia.com/gpu\"] // \"none\")' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^true /health/ready none $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-no-fake-gpu",
+      "describe": "The node no longer advertises nvidia.com/gpu",
+      "run": "kubectl --context kind-opsmate get node opsmate-control-plane -o jsonpath='{.status.allocatable}'",
+      "assert": {
+        "absent": "nvidia.com/gpu"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sims-ready",
+      "describe": "Between three and six sim pods are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^[3-6]$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-hpa-math-ran",
+      "describe": "Part 1: the 12-client run finished without a failed request",
+      "run": "grep -h '^load-summary' labs/m9/results/hpa-math.load.log | grep -c 'errors=0'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-wait12-never-scales",
+      "describe": "Part 2: with the pods exactly full the queue signal never asked for a fourth pod (3 runs)",
+      "run": "for i in 1 2 3; do awk -F'\\t' 'NR>1 && $4+0>m {m=$4+0} END {print m}' labs/m9/results/dd-wait12-$i.timeline.tsv; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^3 3 3 $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-inflight12-scales",
+      "describe": "Part 2: the same load made the in-flight signal ask for more pods in every run",
+      "run": "for i in 1 2 3; do awk -F'\\t' 'NR>1 && $4+0>m {m=$4+0} END {print m}' labs/m9/results/dd-inflight12-$i.timeline.tsv; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^[4-6] [4-6] [4-6] $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-wait24-pulled-back",
+      "describe": "Part 2: under the 24-client burst the queue signal pulled replicas back while the load was still running in at least two of three runs",
+      "run": "bash labs/m9/lag.sh dd-wait24-1 dd-wait24-2 dd-wait24-3 | awk 'NR>1 && $8 != \"no\" {n++} END {print n+0}'",
+      "assert": {
+        "matches": "^[23]$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-inflight24-held",
+      "describe": "Part 2: the in-flight signal of your lab runs never pulled replicas back under load",
+      "run": "bash labs/m9/lag.sh scale-1 scale-2 scale-3 | awk 'NR>1 && $8 == \"no\" {n++} END {print n+0}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-noprefix-fair",
+      "describe": "Part 3: without the prefix scorer the new pods took 40% or more of the answers in their first 30 s, in every run",
+      "run": "bash labs/m9/share.sh dd-noprefix-1 dd-noprefix-2 dd-noprefix-3 | awk 'NR>1 {s=$4+0; if (s >= 40) n++} END {print n+0}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-prefix-low",
+      "describe": "Part 3: with the prefix scorer (your lab runs) the new pods took less than 25%",
+      "run": "bash labs/m9/share.sh scale-1 scale-2 scale-3 | awk 'NR>1 {s=$4+0; if (s < 25) n++} END {print n+0}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-leftover-runs",
+      "describe": "Part 4: the unguarded and guarded bursts all finished without a failed request",
+      "run": "grep -h '^load-summary' labs/m9/results/dd-unguarded-1.load.log labs/m9/results/dd-unguarded-2.load.log labs/m9/results/dd-unguarded-3.load.log labs/m9/results/dd-guarded-1.load.log labs/m9/results/dd-guarded-2.load.log labs/m9/results/dd-guarded-3.load.log | grep -c 'errors=0'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-unguarded-undercounts",
+      "describe": "Part 4: with the leftover in place the unguarded query reached fewer pods than the guarded one (total of the peak Ready counts)",
+      "run": "U=$(for i in 1 2 3; do awk -F'\\t' 'NR>1 && $4+0>m {m=$4+0} END {print m}' labs/m9/results/dd-unguarded-$i.timeline.tsv; done | paste -sd+ - | awk -F+ '{s = 0; for (i = 1; i <= NF; i++) s += $i; print s}'); G=$(for i in 1 2 3; do awk -F'\\t' 'NR>1 && $4+0>m {m=$4+0} END {print m}' labs/m9/results/dd-guarded-$i.timeline.tsv; done | paste -sd+ - | awk -F+ '{s = 0; for (i = 1; i <= NF; i++) s += $i; print s}'); [ \"$U\" -lt \"$G\" ] && echo 1 || echo 0",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-restart-clears",
+      "describe": "Part 4: after the router restart the sum is back to 0",
+      "run": "bash labs/m9/q.sh 'sum(llm_d_epp_inflight_requests{job=\"opsmate-epp\"})'",
+      "assert": {
+        "matches": "^(0|\\(no series\\))"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-gpu-pending",
+      "describe": "Part 5: the HPA wanted 6 pods and only 4 ever became Ready",
+      "run": "awk -F'\\t' 'NR>1 {if ($4+0>r) r=$4+0; if ($5+0>w) w=$5+0} END {print r, w}' labs/m9/results/dd-gpu-1.timeline.tsv",
+      "assert": {
+        "matches": "^4 6$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    }
+  ]
+}

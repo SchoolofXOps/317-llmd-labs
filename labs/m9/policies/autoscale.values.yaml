@@ -1,0 +1,31 @@
+# Policy "autoscale": the chart's default scoring (queue 2, KV cache 2, approximate prefix cache 3) plus ONE plugin,
+# inflight-load-producer. The producer counts the requests the router has sent to each pod and not yet seen finish, and
+# publishes the sum as llm_d_epp_inflight_requests. It is the signal the KEDA ScaledObject of this module scales on.
+# Routing decisions are unchanged: the producer only measures, it does not score.
+router:
+  epp:
+    pluginsConfigFile: autoscale.yaml
+    pluginsCustomConfig:
+      autoscale.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: inflight-load-producer
+        - type: queue-scorer
+        - type: kv-cache-utilization-scorer
+        - type: prefix-cache-scorer
+        - type: metrics-data-source
+          parameters:
+            scheme: "http"
+            path: "/metrics"
+            insecureSkipVerify: true
+        - type: core-metrics-extractor
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue-scorer
+            weight: 2
+          - pluginRef: kv-cache-utilization-scorer
+            weight: 2
+          - pluginRef: prefix-cache-scorer
+            weight: 3

@@ -1,0 +1,48 @@
+# Same ScaledObject as scaledobject.yaml with ONE change: clamp_min(..., 0) around the metric.
+# The router keeps a gauge per pod. When a pod is deleted while requests are still in flight on it, the gauge for that pod
+# comes back negative when those requests finish, and sum() then under-counts the load of every other pod (see the Step on scale-down).
+#
+# Scale the sim Deployment on the router's own view of load: requests in flight.
+# KEDA turns this object into an HPA (autoscaling/v2) named keda-hpa-sim-inflight and owns it.
+#
+# query      sum(llm_d_epp_inflight_requests{job="opsmate-epp"}): requests the router has sent to model servers and not
+#            yet seen finish, summed over all pods. Needs the inflight-load-producer plugin (router policy "autoscale").
+# threshold  3, metricType AverageValue: the HPA wants query / replicas <= 3, so replicas = ceil(inflight / 3).
+#            Each sim runs 4 requests at once (--max-num-seqs=4), so 3 leaves headroom before requests start to wait.
+# min/max    3 to 6: three pods is the platform's normal size; six is what a laptop holds.
+# No pollingInterval: with minReplicaCount of 1 or more KEDA does not use it for scaling. The HPA asks KEDA's metrics
+#            server for the value on the kube-controller-manager's sync period (15 s by default).
+# LAB-ONLY timings (production values are in the lesson):
+#   scaleDown window 30s     production: 300 or more, so one quiet minute does not drop capacity
+#   scaleUp window 0         production: llm-d's guide uses 300 s to damp overshoot while a model loads (see the lesson)
+apiVersion: keda.sh/v1alpha1
+kind: ScaledObject
+metadata:
+  name: sim-inflight
+  namespace: opsmate
+spec:
+  scaleTargetRef:
+    apiVersion: apps/v1
+    kind: Deployment
+    name: sim
+  minReplicaCount: 3
+  maxReplicaCount: 6
+  advanced:
+    horizontalPodAutoscalerConfig:
+      behavior:
+        scaleUp:
+          stabilizationWindowSeconds: 0
+          policies:
+            - {type: Percent, value: 100, periodSeconds: 15}
+        scaleDown:
+          stabilizationWindowSeconds: 30
+          policies:
+            - {type: Pods, value: 1, periodSeconds: 15}
+  triggers:
+    - type: prometheus
+      name: epp-inflight
+      metricType: AverageValue
+      metadata:
+        serverAddress: http://prometheus-server.monitoring.svc.cluster.local:80
+        query: sum(clamp_min(llm_d_epp_inflight_requests{job="opsmate-epp"}, 0))
+        threshold: "3"

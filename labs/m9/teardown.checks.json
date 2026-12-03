@@ -1,0 +1,193 @@
+{
+  "checks": [
+    {
+      "id": "td-policy-default",
+      "describe": "The router runs the chart's default policy (the start for M10)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index(\"--config-file\")) + 1]'",
+      "assert": {
+        "matches": "^/config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The Endpoint Picker is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is still Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-base-flags",
+      "describe": "The sims run their five base flags again (no start-up delay, no readiness path change)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '.spec.template.spec.containers[0] | (.args | length), ([.args[] | select(startswith(\"--startup-duration\"))] | length), (.readinessProbe.httpGet.path)' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^5 0 /health $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-service-kept",
+      "describe": "The Service sim exists with three endpoints",
+      "run": "kubectl --context kind-opsmate -n opsmate get endpointslices -l kubernetes.io/service-name=sim -o jsonpath='{.items[*].endpoints[*].addresses[0]}' | wc -w | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-only-base-pods",
+      "describe": "Only the three base sim pods carry app=sim",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.deletionTimestamp == null)] | length'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-scaledobject",
+      "describe": "No ScaledObject and no KEDA custom resource definition is left",
+      "run": "kubectl --context kind-opsmate get crd -o name | grep -c keda.sh || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-external-metrics",
+      "describe": "The KEDA External Metrics API service is gone",
+      "run": "kubectl --context kind-opsmate get apiservice -o name | grep -c external.metrics || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-keda-namespace",
+      "describe": "Namespace keda is gone",
+      "run": "kubectl --context kind-opsmate get ns -o name | grep -c '^namespace/keda$' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-monitoring-namespace",
+      "describe": "Namespace monitoring is gone",
+      "run": "kubectl --context kind-opsmate get ns -o name | grep -c '^namespace/monitoring$' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-hpa",
+      "describe": "No HorizontalPodAutoscaler is left in opsmate",
+      "run": "kubectl --context kind-opsmate -n opsmate get hpa -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-place-demo",
+      "describe": "The place-demo Deployment and the gpu-quota are gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy,resourcequota -o name",
+      "assert": {
+        "absent": "place-demo"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-quota",
+      "describe": "No ResourceQuota is left in opsmate",
+      "run": "kubectl --context kind-opsmate -n opsmate get resourcequota -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-node-label-gone",
+      "describe": "The node no longer carries the opsmate.dev/pool label",
+      "run": "kubectl --context kind-opsmate get node opsmate-control-plane --show-labels",
+      "assert": {
+        "absent": "opsmate.dev/pool"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-fake-gpu-gone",
+      "describe": "The node no longer advertises nvidia.com/gpu",
+      "run": "kubectl --context kind-opsmate get node opsmate-control-plane -o jsonpath='{.status.allocatable}'",
+      "assert": {
+        "absent": "nvidia.com/gpu"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-loadclient",
+      "describe": "The lab-only loadclient pod is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name",
+      "assert": {
+        "absent": "loadclient"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "Live objects equal what Helm rendered",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f -",
+      "assert": {
+        "exit": 0
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-m3-results-clean",
+      "describe": "The M3 results folder holds no M6, M7, M8 or M9 run files",
+      "run": "ls labs/m3/results",
+      "assert": {
+        "absent": "-a-"
+      },
+      "weight": 1
+    }
+  ]
+}

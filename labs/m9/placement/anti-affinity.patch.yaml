@@ -1,0 +1,11 @@
+# One replica per node, as a hard rule. With one node, the second replica has nowhere to go.
+spec:
+  replicas: 2
+  template:
+    spec:
+      topologySpreadConstraints: null
+      affinity:
+        podAntiAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            - topologyKey: kubernetes.io/hostname
+              labelSelector: {matchLabels: {app: place-demo}}

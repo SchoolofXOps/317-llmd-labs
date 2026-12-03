@@ -1,0 +1,10 @@
+# Spread across nodes. There is one node, so one domain: every pod lands in it and the skew is always 0.
+spec:
+  replicas: 3
+  template:
+    spec:
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: DoNotSchedule
+          labelSelector: {matchLabels: {app: place-demo}}
