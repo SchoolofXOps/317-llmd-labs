@@ -1,7 +1,7 @@
 # Prometheus for the OpsMate platform, sized for a laptop (chart 29.36.2, Prometheus v3.15.0).
 # One server, no persistent volume, short retention. Everything else the chart can install
 # (alertmanager, pushgateway, node-exporter, kube-state-metrics) is off: nothing here reads them.
-# Module 10 (Observability) adds Grafana on top of this same install.
+# Module 10 (Observability) adds Grafana on top of this same install (labs/m10/grafana/).
 alertmanager: {enabled: false}
 kube-state-metrics: {enabled: false}
 prometheus-node-exporter: {enabled: false}
@@ -53,6 +53,9 @@ serverFiles:
             replacement: "$1:9090"
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
+          # M10: the upstream llm-d dashboards filter on a `namespace` label.
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
       # The model servers. Every pod with app=sim, port 8000, the vLLM-compatible /metrics.
       - job_name: sim
         kubernetes_sd_configs:
@@ -71,3 +74,23 @@ serverFiles:
             replacement: "$1:8000"
           - source_labels: [__meta_kubernetes_pod_name]
             target_label: pod
+          # M10: the upstream llm-d dashboards filter on a `namespace` label.
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace
+      # The gateway proxy (agentgateway), port 15020. It counts every request by status and reason, including the ones the router
+      # never sees (M10: a dead router shows up here as status 500, reason ExtProc).
+      - job_name: gateway
+        kubernetes_sd_configs:
+          - role: pod
+            namespaces: {names: [opsmate]}
+        relabel_configs:
+          - source_labels: [__meta_kubernetes_pod_label_gateway_networking_k8s_io_gateway_name]
+            regex: inference-gateway
+            action: keep
+          - source_labels: [__meta_kubernetes_pod_ip]
+            target_label: __address__
+            replacement: "$1:15020"
+          - source_labels: [__meta_kubernetes_pod_name]
+            target_label: pod
+          - source_labels: [__meta_kubernetes_namespace]
+            target_label: namespace

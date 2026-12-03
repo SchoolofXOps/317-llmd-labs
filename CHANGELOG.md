@@ -4,7 +4,21 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 
 ## [Unreleased]
 
+### Changed
+- M3 lab, Step 7, Fault 1 is now told as before and after: `kubectl describe svc sim` while healthy, the bad
+  selector patch, the same describe again (empty `Endpoints`), the failing call, the fix, then describe and the
+  call once more. Output is from a real run on 2026-12-03 (`planning/lab-tests/m3.md`). The lab walkthrough
+  video 07 shows the same commands.
+
 ### Added
+- Lab walkthrough videos for M3 (unit `m3-lab`, 8 videos, about 28 minutes, one per lab step): the lab page
+  replayed in a terminal and vim, each command typed and explained, the captured output read out, and animated
+  sketches of what happens in the cluster (port-forward, queue, traffic spread, rollout, selector and labels).
+  Script `video/narration/m3-lab-tts.md`, cues `video/visuals/m3-lab.json`, sketches `video/visuals/m3-lab/`.
+  Made with the `lab-walkthrough-videos` skill.
+- Videos for M8 (10 videos, about 32 minutes), with code cards on 15 slides. The catalog now lists 83 videos.
+- Videos: real views of the lesson simulators. M7 video 05 and M8 video 06 show captures of the prefix cache
+  simulator and the prefill/decode playground, with the part being named marked.
 - Generated explainer videos for M1 to M6 (56 videos, about 140 minutes): narration in the author's
   replicated voice, slides animated with reveals timed to the spoken words. Source lives in `video/`
   (narration, visual cues, config, pipeline). The videos and audio are not in this repository;
@@ -25,6 +39,27 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 - Videos: the code card on M2 slide 22 pointed four lines too high after the deck embed was added to the
   M2 deep dive. The catalog now records what each card showed, so a later edit is reported.
 
+## [0.5.0] - 2026-12-03
+
+### Added
+- **M10 Observability and Benchmarking:** lesson, lab, 13-question quiz and deep dive. Prometheus recording rules and a burn-rate alert, Grafana with the course dashboard and five upstream llm-d dashboards, open- and closed-loop load, an alternating A/B, inference-perf v0.7.1 and router tracing into an OpenTelemetry Collector all ran on the kind cluster. Checks 23/23, deep dive 12/12, teardown 20/20.
+- Measured (simulated seconds, 3 runs each): a fourth replica cut first-token p95 from 1.58–1.85 to 0.95–1.21, ranges apart. Histogram estimates of the p50 were 44% high (router) and 16% low (pods) against the exact value.
+- Lab assets in `labs/m10/`; Grafana and the collector pinned in `PINS.md`.
+
+### Known issues
+- M10 decks are not built yet.
+- Behind agentgateway v1.5.0 the router's own error counter counts every request as an error (cause not confirmed); the lab takes the error ratio from the gateway.
+- inference-perf is installed from PyPI at lab time (its image is amd64 only); its dependencies are not pinned.
+
+## [0.4.1] - 2026-12-03
+
+### Added
+- M9 whiteboard decks: concept deck (54 slides) and deep-dive deck (8 slides), embedded on the M9 pages.
+
+### Fixed
+- M9 lesson: new pods' share in their first 30 s is 9–15% (22% belongs to a later window).
+- M9 deep dive: scale-up decision times are seconds after the load started, not after it was first seen.
+
 ## [0.4.0] - 2026-12-03
 
 ### Added
@@ -34,9 +69,6 @@ All notable changes to this course are recorded here. Versions follow [Semantic 
 
 ### Changed
 - The draft autoscaling files under `labs/opsmate-platform/autoscaling/` moved into `labs/m9/`.
-
-### Known issues
-- M9 decks are not built yet.
 
 ## [0.3.1] - 2026-12-02
 

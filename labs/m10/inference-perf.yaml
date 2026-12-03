@@ -1,0 +1,27 @@
+# inference-perf (kubernetes-sigs, v0.7.1) pointed at the OpsMate gateway. Runs INSIDE the cluster, from the loadclient pod.
+# The prompt text is random; the sizes come from the distributions below. The tokenizer is used only to count and cut tokens
+# on the client (it downloads a small public tokenizer once); the simulator has no real model, so the counts are approximate.
+api:
+  type: completion
+  streaming: true            # without streaming there is no first token to time
+server:
+  type: vllm
+  model_name: opsmate-chat    # must be the name the router and the simulators use
+  base_url: http://inference-gateway.opsmate.svc.cluster.local:80
+  ignore_eos: true
+tokenizer:
+  pretrained_model_name_or_path: HuggingFaceTB/SmolLM2-135M-Instruct
+data:
+  type: random
+  input_distribution: {min: 20, max: 40, mean: 30, std_dev: 5, total_count: 200}
+  output_distribution: {min: 50, max: 50, mean: 50, std_dev: 0, total_count: 200}
+load:
+  type: poisson
+  base_seed: 42
+  stages:
+    - {rate: 2, duration: 30}
+report:
+  request_lifecycle:
+    summary: true
+    per_stage: true
+    per_request: false

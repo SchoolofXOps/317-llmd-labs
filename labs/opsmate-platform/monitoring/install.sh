@@ -2,6 +2,7 @@
 # Install Prometheus into namespace `monitoring` on the opsmate cluster. Idempotent: run it again any time.
 #   ./monitoring/install.sh          install or upgrade
 #   ./monitoring/install.sh remove   uninstall (frees about 100 MiB; M10 needs it again)
+#   PROM_EXTRA_VALUES="a.yaml b.yaml" ./monitoring/install.sh   also apply more values files (M10 adds recording and alert rules)
 # Self-contained: needs only helm + kubectl and the kind-opsmate context.
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -24,7 +25,8 @@ if [ "${GOT}" != "${CHART_DIGEST}" ]; then
   echo "chart digest mismatch: got '${GOT}', want ${CHART_DIGEST}" >&2; exit 1
 fi
 
+EXTRA=""; for f in ${PROM_EXTRA_VALUES:-}; do EXTRA="${EXTRA} -f ${f}"; done
 helm --kube-context "${CTX}" upgrade -i prometheus "${TMP}/prometheus-${VERSION}.tgz" \
-  --namespace "${NS}" --create-namespace -f "${HERE}/prometheus-values.yaml" --wait --timeout 300s >/dev/null
+  --namespace "${NS}" --create-namespace -f "${HERE}/prometheus-values.yaml" ${EXTRA} --wait --timeout 300s >/dev/null
 kubectl --context "${CTX}" -n "${NS}" rollout status deploy/prometheus-server --timeout=180s
 echo "prometheus ready: http://prometheus-server.${NS}.svc.cluster.local:80 (inside the cluster)"

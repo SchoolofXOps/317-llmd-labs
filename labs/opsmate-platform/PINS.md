@@ -2,7 +2,7 @@
 
 Everything the labs install is listed here, by tag **and** digest. If a lab command and this file disagree, this file wins.
 Digests below are multi-arch index digests (they resolve to the right image on arm64 and amd64) unless a row says otherwise.
-Verified on 2026-11-29 (M9 rows: 2026-12-02) (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
+Verified on 2026-11-29 (M9 rows: 2026-12-02, M10 rows: 2026-12-03) (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
 
 ## Host tools
 
@@ -32,8 +32,12 @@ Verified on 2026-11-29 (M9 rows: 2026-12-02) (macOS arm64, Rancher Desktop, kind
 | KEDA operator (M9, namespace `keda`) | `ghcr.io/kedacore/keda:2.21.1` | `sha256:d09d92c0a310e3057a3c54df387b99abf2bf31352218dbe1adcb00e807886488` | amd64, arm64; referenced by digest in `autoscaling/keda-values.yaml` |
 | KEDA metrics API server | `ghcr.io/kedacore/keda-metrics-apiserver:2.21.1` | `sha256:747e376b3e80dc4f72bf4f7043f47cc4cdb56f34b1aed9531789f474996e1c84` | amd64, arm64; by digest |
 | KEDA admission webhooks | `ghcr.io/kedacore/keda-admission-webhooks:2.21.1` | `sha256:5f4b0b0f7831b9f53738be85e99449a1747a5effa970305fe602455ab0f4fcd3` | amd64, arm64; by digest |
+| Grafana (M10, namespace `monitoring`; one Deployment in `labs/m10/grafana/grafana.yaml`, no chart) | `docker.io/grafana/grafana:12.4.16` | `sha256:982fa6bf18cc38280a30bf08c3b673486067d4805b25a9d4756688a689a993c7` | amd64, arm64, arm/v7 (index inspected 2026-12-03); referenced by tag and digest in the manifest |
+| OpenTelemetry Collector (M10 Deep Dive Part 3: prints the router's spans; `labs/m10/tracing/collector.yaml`) | `docker.io/otel/opentelemetry-collector:0.165.0` | `sha256:34b24b740c3c88d3467740e8642a397c13898ef76d7295c5425164c482ed1b73` | amd64, arm64 and more (index inspected 2026-12-03; same digest as `ghcr.io/open-telemetry/opentelemetry-collector-releases/opentelemetry-collector:0.165.0`); referenced by tag and digest |
+| Python client for inference-perf (M10 `perfclient` pod) | `python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b` | same as the M3 load client | amd64, arm64/v8. Only the memory limit differs (1 GiB), in `labs/m10/perfclient.yaml` |
 
 Notes:
+- M10: the inference-perf project's own image `quay.io/inference-perf/inference-perf` (`:v0.7.1` index `sha256:ed4a98fe7d5e183dbe8959248e26e7ea66ad45551d1aa3cb56481b1305a7e890`, and `:latest`) has **only a linux/amd64 manifest** (inspected 2026-12-03), so the lab does not use it on arm64. It installs the PyPI package instead (next table).
 - The sim, EPP and render images are referenced in the manifests as `tag@digest`, so a tag move upstream cannot change what you run.
 - The EPP image is set by the router chart (`tag: v1.0.0`); the chart itself is pinned by version below. It is not digest-pinned in the chart values.
 - `vllm-openai-cpu:v0.21.0` is the tag the simulator's own kv-cache manifest uses at v1.2.0. The chart's built-in tokenizer sidecar default is `v0.31.0`; we do not use that sidecar. Other tags (v0.31.0 `sha256:495c84fe...`, v0.34.0 `sha256:1640fdc2...`) exist for arm64 but were not tested here.
@@ -51,6 +55,15 @@ Notes:
 | `https://kedacore.github.io/charts` chart `keda` (M9: release `keda`, namespace `keda`, values `autoscaling/keda-values.yaml`) | 2.21.1 | file sha256 `76b45621e48e18c9872cdc0c46295e4cbac1236fd379d06bca38ef91d8fb883e` (checked by `autoscaling/install.sh`; the chart repo is not OCI, so this is the digest of the `.tgz`) |
 
 The Standalone chart is used only in the M5 Deep Dive. The main platform uses the Gateway chart.
+
+## Downloads that are not container images or charts (M10)
+
+| What | Version or source | Pin | Note |
+|---|---|---|---|
+| inference-perf (Kubernetes SIG) | PyPI `inference-perf==0.7.1`, installed by `labs/m10/perf-run.sh install` into a venv in the `perfclient` pod | the package version only | Its dependencies (transformers 5.22.1 is pinned by the package itself; aiohttp, numpy, datasets and others are ranges) are **not** pinned, so a later install can resolve differently. About 840 MB on disk. Ran on arm64 against the simulator on 2026-12-03 |
+| Tokenizer used by inference-perf on the client | Hugging Face `HuggingFaceTB/SmolLM2-135M-Instruct` (tokenizer files only, about 2 MB) | not pinned to a revision | Needed so the tool can count and cut tokens; the simulator has no real model |
+| llm-d upstream dashboards (M10 Grafana) | `https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/recipes/observability/grafana/dashboards/` | sha256 of each file, checked by `labs/m10/grafana/fetch-upstream.sh` | `llm-d-vllm-overview.json` `c8cf0b40...`, `llm-d-router.json` `9f846525...`, `llm-d-failure-saturation-dashboard.json` `27b3e2c5...`, `llm-d-diagnostic-drilldown-dashboard.json` `66de658d...`, `llm-d-performance-kv-cache.json` `0fedafd9...` (full values in the script) |
+| GuideLLM v0.8.1 and llm-d-benchmark v1.0.0 | named in the lesson | none | Not installed or run in this course |
 
 ## CRDs (applied with kubectl)
 
@@ -82,3 +95,6 @@ Server-side apply is needed for the Gateway API file (it is over 1 MB).
 | M8 role label and the rollout screener | role label `llm-d.ai/role` = `prefill` or `decode` (router v1.0.0 `decode-filter` also keeps pods WITHOUT the label). `disaggregatedset-rollout-screener` is Alpha in v1.0.0 and needs router flag `allow-experimental-plugins` (set in `policies/pd-rollout.values.yaml`) |
 | M9 files (autoscaling and placement) | `labs/m9/`: router policy `autoscale` (`policies/autoscale.values.yaml`: the chart's default scoring plus `inflight-load-producer`), `scaledobject.yaml` (KEDA, trigger on `llm_d_epp_inflight_requests`, threshold 3 per replica, 3 to 6 replicas), `sim-coldstart.patch.yaml` (`--startup-duration=30s` and a readiness probe on `/health/ready`), `load.py`, helpers `burst.sh`, `latency.sh`, `share.sh`, `newpod.sh`, `cpu.sh`, `policy.sh`, `catch-up.sh`, `lib.sh`. Prometheus (`monitoring/`) and KEDA (`autoscaling/`) are installed by the scripts in `labs/opsmate-platform/` and removed by the M9 Teardown |
 | M9 pinning honesty | The Prometheus and KEDA images are pinned by digest in their values files. The Prometheus chart is pulled by version and its manifest digest is checked; the KEDA chart is checked by the sha256 of the file. The python image of the load client is the M3 pin. No other image is new |
+| M10 files (observability and benchmarking) | `labs/m10/`: Grafana in `grafana/` (manifest, `install.sh`, our dashboard `dashboards/opsmate-sli.json`, `fetch-upstream.sh`), `prometheus-rules.values.yaml` (recording and alert rules, applied with `PROM_EXTRA_VALUES=... bash labs/opsmate-platform/monitoring/install.sh`), load tools `load.py`, `run.sh`, `report.sh`, `views.sh`, `compare.sh`, `pods.sh`, `replicas.sh`, panel and rule helpers `panels.sh`, `families.sh`, `alerts.sh`, `alert-test.sh`, `q.sh`, `mem.sh`, optional `perfclient.yaml`, `inference-perf.yaml`, `perf-run.sh`, Deep Dive `tracing.sh`, `policies/tracing.values.yaml`, `tracing/collector.yaml`, `deep-dive/`, and `catch-up.sh` |
+| M10 changes to the shared Prometheus values | `monitoring/prometheus-values.yaml` gained a `namespace` label on the router and sim jobs and a `gateway` job (agentgateway proxy, port 15020). `monitoring/install.sh` accepts `PROM_EXTRA_VALUES`. Both are additive: M9's queries and checks are unchanged |
+| M10 router facts (router v1.0.0 and agentgateway v1.5.0, observed 2026-12-03) | `llm_d_epp_request_ttft_seconds` and `llm_d_epp_request_streaming_itl_seconds` fill only for streaming requests (label `streaming`). With agentgateway in front, `llm_d_epp_request_error_total{error_code="ModelServerError"}` counts every request, including answered ones, and the router's `request` span has status Error: the error ratio must come from `agentgateway_requests_total`. Tracing is `router.tracing.enabled` (chart), default sampler `parentbased_traceidratio` 0.1, exporter OTLP over gRPC. The chart hard-codes `OTEL_TRACES_EXPORTER=otlp`, and a duplicate env entry makes the Deployment patch fail |

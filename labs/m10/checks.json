@@ -1,0 +1,211 @@
+{
+  "checks": [
+    {
+      "id": "prometheus-ready",
+      "describe": "Prometheus server is Ready in namespace monitoring",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy prometheus-server -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "grafana-ready",
+      "describe": "Grafana is Ready in namespace monitoring",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy grafana -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "targets-up",
+      "describe": "All five scrape targets are up (router, three model servers, gateway)",
+      "run": "bash labs/m10/q.sh 'count(up == 1)'",
+      "assert": {
+        "matches": "^5 "
+      },
+      "weight": 2
+    },
+    {
+      "id": "gateway-scraped",
+      "describe": "Prometheus holds the gateway's request counter",
+      "run": "bash labs/m10/q.sh 'count(agentgateway_requests_total{job=\"gateway\"})'",
+      "assert": {
+        "matches": "^[1-9][0-9]* "
+      },
+      "weight": 1
+    },
+    {
+      "id": "rules-loaded",
+      "describe": "Three recording rules and three alert rules are loaded",
+      "run": "bash labs/m10/alerts.sh | awk '{print $1}' | sort | uniq -c | tr -s ' ' | tr '\\n' ' '",
+      "assert": {
+        "matches": "^ ?3 alert +3 recording +$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "rule-ttft-ratio-exists",
+      "describe": "The first-token SLI recording rule produced a value",
+      "run": "bash labs/m10/q.sh 'count(opsmate:ttft_good:ratio_rate5m)'",
+      "assert": {
+        "matches": "^1 "
+      },
+      "weight": 1
+    },
+    {
+      "id": "dashboards-provisioned",
+      "describe": "Grafana has provisioned the OpsMate dashboard and the five upstream ones (6 dashboards)",
+      "run": "kubectl --context kind-opsmate -n monitoring exec deploy/grafana -- wget -qO- --header \"Authorization: Basic $(printf admin:opsmate-lab | base64)\" 'http://localhost:3000/api/search?type=dash-db' | jq -r 'map(.title) | length'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dashboard-opsmate",
+      "describe": "Our dashboard opsmate-sli exists in the folder OpsMate",
+      "run": "kubectl --context kind-opsmate -n monitoring exec deploy/grafana -- wget -qO- --header \"Authorization: Basic $(printf admin:opsmate-lab | base64)\" 'http://localhost:3000/api/search?type=dash-db&query=OpsMate' | jq -r '.[] | select(.uid == \"opsmate-sli\") | \"\\(.uid) \\(.folderTitle)\"'",
+      "assert": {
+        "matches": "^opsmate-sli OpsMate$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "loadclient-running",
+      "describe": "The load client pod is Running",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod loadclient -o jsonpath='{.status.phase}'",
+      "assert": {
+        "matches": "^Running$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim pods are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-base",
+      "describe": "At least three runs with 3 replicas exist (base-N)",
+      "run": "ls labs/m10/results/base-*.jsonl | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]+)$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-plus",
+      "describe": "At least three runs with 4 replicas exist (plus-N)",
+      "run": "ls labs/m10/results/plus-*.jsonl | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]+)$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-no-failures",
+      "describe": "No request failed in any A/B run (move a discarded run to labs/m10/results/discarded/)",
+      "run": "cat labs/m10/results/base-*.jsonl labs/m10/results/plus-*.jsonl | jq -s '[.[] | select(.warm == false and .status != null and .status != 200)] | length'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "runs-host-calm",
+      "describe": "Every A/B run started and ended with the Docker VM load at or below 12",
+      "run": "awk '/^(start|end)/ {for (i = 1; i <= NF; i++) if ($i == \"vm\" && $(i+1) + 0 > m) m = $(i+1) + 0} END {print (m <= 12) ? \"calm\" : \"busy \" m}' labs/m10/results/base-*.uptime labs/m10/results/plus-*.uptime",
+      "assert": {
+        "matches": "^calm$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-alternated",
+      "describe": "The A/B was run in alternation (plus-N started after base-N, for N = 1 to 3)",
+      "run": "for n in 1 2 3; do a=$(jq -r 'select(.header == true) | .start' labs/m10/results/base-$n.jsonl); b=$(jq -r 'select(.header == true) | .start' labs/m10/results/plus-$n.jsonl); awk -v a=$a -v b=$b 'BEGIN {print (b > a) ? \"ok\" : \"no\"}'; done | tr '\\n' ' '",
+      "assert": {
+        "matches": "^ok ok ok $"
+      },
+      "weight": 2
+    },
+    {
+      "id": "open-and-closed",
+      "describe": "One closed-loop and one open-loop run exist",
+      "run": "jq -rs '.[] | select(.header == true) | .mode' labs/m10/results/closed-demo.jsonl labs/m10/results/open-demo.jsonl | tr '\\n' ' '",
+      "assert": {
+        "matches": "^closed open $"
+      },
+      "weight": 1
+    },
+    {
+      "id": "stall-hidden",
+      "describe": "The capped client hid the delay: its p95 counted from the due time is at least 3 times its p95 counted from the send",
+      "run": "bash labs/m10/report.sh co-capped | tail -n 1 | awk '{print ($9 > 3 * $8) ? \"hidden\" : \"not-hidden\"}'",
+      "assert": {
+        "matches": "^hidden$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "clocks-run",
+      "describe": "The three-clocks run exists",
+      "run": "jq -rs '[.[] | select(.status? == 200 and .warm == false)] | length > 50' labs/m10/results/clocks.jsonl",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "seed-trap-visible",
+      "describe": "With the same prompts the least-used pod took under 4% of the answers, and with new prompts over 6% and at least three times more",
+      "run": "for l in trap-2 trap-3; do jq -rs '[.[] | select(.status? == 200 and .warm == false) | .pod] | group_by(.) | map(length) | (min / add)' labs/m10/results/$l.jsonl; done | awk 'NR == 1 {a = $1} NR == 2 {b = $1} END {print (a < 0.04 && b > 0.06 && b >= 3 * a) ? \"visible\" : \"not-visible \" a \" \" b}'",
+      "assert": {
+        "matches": "^visible$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "alert-fired",
+      "describe": "The first-token alert reached firing in your alert test",
+      "run": "grep -c 'firing' labs/m10/results/alert-test.watch.txt",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "alert-resolved",
+      "describe": "...and was inactive again at the end of the table",
+      "run": "tail -n 1 labs/m10/results/alert-test.watch.txt | awk '{print $4}'",
+      "assert": {
+        "matches": "^inactive$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "inference-perf-ran",
+      "describe": "The inference-perf summary exists and counts answered requests",
+      "run": "jq -r '.successes.count' labs/m10/results/inference-perf-summary.json",
+      "assert": {
+        "matches": "^([5-9][0-9]|[1-9][0-9]{2,})$"
+      },
+      "weight": 2
+    }
+  ]
+}

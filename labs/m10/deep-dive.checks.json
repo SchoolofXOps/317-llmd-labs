@@ -1,0 +1,112 @@
+{
+  "checks": [
+    {
+      "id": "dd-bucket-runs",
+      "describe": "Three calm runs for the histogram test exist and each has at least 100 answers",
+      "run": "for n in 1 2 3; do jq -rs '[.[] | select(.status? == 200 and .warm == false)] | length' labs/m10/results/dd-bucket-$n.jsonl; done | awk '{if ($1 < 100) bad = 1; c++} END {print (c == 3 && !bad) ? \"ok\" : \"short\"}'",
+      "assert": {
+        "matches": "^ok$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-bucket-premise",
+      "describe": "In each run most first-token times fell in the router's 0.2 to 0.4 s bucket (the premise of Part 1)",
+      "run": "for n in 1 2 3; do jq -rs '[.[] | select(.status? == 200 and .warm == false) | .ttft] | (map(select(. > 0.2 and . <= 0.4)) | length) / length' labs/m10/results/dd-bucket-$n.jsonl; done | awk '{if ($1 < 0.5) bad = 1; c++} END {print (c == 3 && !bad) ? \"ok\" : \"no\"}'",
+      "assert": {
+        "matches": "^ok$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-burst-polls",
+      "describe": "Six burst runs have a one-second poll file (three of 6 s, three of 30 s)",
+      "run": "ls labs/m10/results/dd-burst6-*.poll labs/m10/results/dd-burst30-*.poll | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-burst-was-a-burst",
+      "describe": "In every burst the poller saw at least 10 requests waiting at once",
+      "run": "for f in labs/m10/results/dd-burst*.poll; do awk '{if ($2 > m) m = $2} END {print m + 0}' $f; done | awk '{if ($1 < 10) bad = 1; c++} END {print (c >= 6 && !bad) ? \"ok\" : \"no\"}'",
+      "assert": {
+        "matches": "^ok$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-burst-counters-agree",
+      "describe": "The client's answer count and the counter difference in Prometheus agree within 10% in every burst",
+      "run": "sed -E 's/.*client ([0-9]+), Prometheus counters ([0-9]+).*/\\1 \\2/' labs/m10/results/dd-burst-summary.txt | awk '{d = $1 - $2; if (d < 0) d = -d; if (d > 0.1 * $1) bad = 1; c++} END {print (c == 6 && !bad) ? \"ok\" : \"no\"}'",
+      "assert": {
+        "matches": "^ok$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-trace-run",
+      "describe": "The traced run exists",
+      "run": "jq -rs '[.[] | select(.status? == 200)] | length > 0' labs/m10/results/dd-trace.jsonl",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-panels-saved",
+      "describe": "The panel check of three more dashboards was saved, with panels that have data and panels that are blank",
+      "run": "grep -c '^dashboard:' labs/m10/results/dd-panels.txt; grep -c '^data' labs/m10/results/dd-panels.txt | awk '{print ($1 > 0) ? \"data\" : \"nodata\"}'; grep -c '^BLANK' labs/m10/results/dd-panels.txt | awk '{print ($1 > 0) ? \"blank\" : \"noblank\"}'",
+      "assert": {
+        "matches": "^3\\ndata\\nblank$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-tracing-off",
+      "describe": "The router runs with tracing off again",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}'",
+      "assert": {
+        "contains": "--tracing=false"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-no-collector",
+      "describe": "The collector is gone",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy -o name",
+      "assert": {
+        "absent": "otel-collector"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The router has one Ready replica",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-monitoring-up",
+      "describe": "Prometheus and Grafana are still Ready",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy prometheus-server grafana -o jsonpath='{.items[*].status.readyReplicas}'",
+      "assert": {
+        "matches": "^1 1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-port-forward",
+      "describe": "No port-forward to the opsmate cluster is left running",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward'",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    }
+  ]
+}

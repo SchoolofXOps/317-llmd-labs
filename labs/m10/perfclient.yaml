@@ -1,0 +1,19 @@
+# A second client pod for inference-perf (optional Step). Same pinned python image as the M3 loadclient, but with room for the tool:
+# inference-perf pulls in a tokenizer library and its dependencies (about 840 MB on disk) and needs more than the 256 MiB the loadclient has.
+# Removed in the Teardown.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: perfclient
+  namespace: opsmate
+  labels:
+    app: perfclient          # NOT app=sim, so the sim Service never selects it
+spec:
+  terminationGracePeriodSeconds: 1
+  containers:
+    - name: client
+      image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+      command: ["sleep", "infinity"]
+      resources:
+        requests: {cpu: 100m, memory: 128Mi}
+        limits: {memory: 1Gi}

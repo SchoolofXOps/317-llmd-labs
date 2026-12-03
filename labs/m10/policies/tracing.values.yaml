@@ -1,0 +1,11 @@
+# Deep Dive: switch on the router's own tracing and send the spans to the bare collector of labs/m10/tracing/collector.yaml.
+# Layered on top of the default policy (labs/opsmate-platform/policies/default.values.yaml).
+# `router.tracing.enabled` makes the chart pass --tracing=true and set the OTEL_* variables (the exporter is OTLP over gRPC).
+# Sampling "always_on" keeps every trace. The chart default is parentbased_traceidratio at 0.1, which would drop 9 requests in 10.
+router:
+  tracing:
+    enabled: true
+    otelExporterEndpoint: "http://otel-collector.monitoring.svc.cluster.local:4317"
+    sampling:
+      sampler: "always_on"
+      samplerArg: "1"

@@ -1,0 +1,50 @@
+# Extra Prometheus values for module 10: recording rules and alert rules for the OpsMate SLO. Applied on top of
+# labs/opsmate-platform/monitoring/prometheus-values.yaml:
+#   PROM_EXTRA_VALUES=labs/m10/prometheus-rules.values.yaml bash labs/opsmate-platform/monitoring/install.sh
+# The windows (1 m and 5 m) are LAB sizes so a test finishes in minutes. Production pairs 5 m with 1 h, and 30 m with 6 h.
+# Alertmanager is not installed, so a firing alert is visible in Prometheus (Alerts page and /api/v1/alerts) and goes nowhere else.
+serverFiles:
+  prometheus.yml:
+    rule_files:
+      - /etc/config/recording_rules.yml
+      - /etc/config/alerting_rules.yml
+  recording_rules.yml:
+    groups:
+      - name: opsmate-sli
+        interval: 10s
+        rules:
+          # SLI: the share of streamed requests whose first token came within 1 s. le="1.0" is a bucket edge of the router's TTFT
+          # histogram, so this ratio is exact. Good events divided by all events.
+          - record: opsmate:ttft_good:ratio_rate1m
+            expr: sum(rate(llm_d_epp_request_ttft_seconds_bucket{streaming="true",le="1.0"}[1m])) / sum(rate(llm_d_epp_request_ttft_seconds_count{streaming="true"}[1m]))
+          - record: opsmate:ttft_good:ratio_rate5m
+            expr: sum(rate(llm_d_epp_request_ttft_seconds_bucket{streaming="true",le="1.0"}[5m])) / sum(rate(llm_d_epp_request_ttft_seconds_count{streaming="true"}[5m]))
+          # Errors come from the GATEWAY, not from the router. With agentgateway v1.5.0 in front of router v1.0.0, the router's own
+          # llm_d_epp_request_error_total counted every request as a ModelServerError in this lab, including answered ones (Lab Step 5).
+          - record: opsmate:request_error:ratio_rate1m
+            expr: sum(rate(agentgateway_requests_total{job="gateway",status=~"5.."}[1m])) / sum(rate(agentgateway_requests_total{job="gateway"}[1m]))
+  alerting_rules.yml:
+    groups:
+      - name: opsmate-slo
+        rules:
+          # PAGE: users are hurting. SLO: 95% of streams get a first token within 1 s, so the error budget is 5%.
+          # Burn rate = (share of bad events) / 5%. Both windows must be above 4: the short one says "now", the long one says "not a blip".
+          - alert: OpsMateTTFTBudgetBurn
+            expr: (1 - opsmate:ttft_good:ratio_rate1m) / 0.05 > 4 and (1 - opsmate:ttft_good:ratio_rate5m) / 0.05 > 4
+            for: 30s
+            labels: {severity: page}
+            annotations:
+              summary: "More than 4x the error budget is burning: first tokens are slow for users"
+          - alert: OpsMateErrorRatioHigh
+            expr: opsmate:request_error:ratio_rate1m > 0.05
+            for: 1m
+            labels: {severity: page}
+            annotations:
+              summary: "More than 5% of requests end in a 5xx at the gateway"
+          # TICKET: a cause, not a symptom. Worth a look in working hours; it must not wake anyone.
+          - alert: OpsMatePoolKVCacheHigh
+            expr: max(llm_d_epp_average_kv_cache_utilization) > 0.8
+            for: 5m
+            labels: {severity: ticket}
+            annotations:
+              summary: "KV cache above 80% on average: capacity is close, users may not feel it yet"
