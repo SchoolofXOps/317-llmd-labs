@@ -39,7 +39,7 @@
     {
       "id": "rules-loaded",
       "describe": "Three recording rules and three alert rules are loaded",
-      "run": "bash labs/m10/alerts.sh | awk '{print $1}' | sort | uniq -c | tr -s ' ' | tr '\\n' ' '",
+      "run": "bash labs/m10/alerts.sh | awk 'NR > 1 {print $1}' | sort | uniq -c | tr -s ' ' | tr '\\n' ' '",
       "assert": {
         "matches": "^ ?3 alert +3 recording +$"
       },
@@ -145,24 +145,6 @@
       "weight": 2
     },
     {
-      "id": "open-and-closed",
-      "describe": "One closed-loop and one open-loop run exist",
-      "run": "jq -rs '.[] | select(.header == true) | .mode' labs/m10/results/closed-demo.jsonl labs/m10/results/open-demo.jsonl | tr '\\n' ' '",
-      "assert": {
-        "matches": "^closed open $"
-      },
-      "weight": 1
-    },
-    {
-      "id": "stall-hidden",
-      "describe": "The capped client hid the delay: its p95 counted from the due time is at least 3 times its p95 counted from the send",
-      "run": "bash labs/m10/report.sh co-capped | tail -n 1 | awk '{print ($9 > 3 * $8) ? \"hidden\" : \"not-hidden\"}'",
-      "assert": {
-        "matches": "^hidden$"
-      },
-      "weight": 3
-    },
-    {
       "id": "clocks-run",
       "describe": "The three-clocks run exists",
       "run": "jq -rs '[.[] | select(.status? == 200 and .warm == false)] | length > 50' labs/m10/results/clocks.jsonl",
@@ -174,7 +156,7 @@
     {
       "id": "seed-trap-visible",
       "describe": "With the same prompts the least-used pod took under 4% of the answers, and with new prompts over 6% and at least three times more",
-      "run": "for l in trap-2 trap-3; do jq -rs '[.[] | select(.status? == 200 and .warm == false) | .pod] | group_by(.) | map(length) | (min / add)' labs/m10/results/$l.jsonl; done | awk 'NR == 1 {a = $1} NR == 2 {b = $1} END {print (a < 0.04 && b > 0.06 && b >= 3 * a) ? \"visible\" : \"not-visible \" a \" \" b}'",
+      "run": "for l in trap-2 trap-3; do jq -r --arg l $l 'select(.status? == 200 and .warm == false) | \"\\($l) \\(.pod)\"' labs/m10/results/$l.jsonl; done | awk '{c[$1 \" \" $2]++; t[$1]++; p[$2] = 1} END {a = 1; b = 1; for (x in p) {s = c[\"trap-2 \" x] / t[\"trap-2\"]; if (s < a) a = s; s = c[\"trap-3 \" x] / t[\"trap-3\"]; if (s < b) b = s} print (a < 0.04 && b > 0.06 && b >= 3 * a) ? \"visible\" : \"not-visible \" a \" \" b}'",
       "assert": {
         "matches": "^visible$"
       },
@@ -197,15 +179,6 @@
         "matches": "^inactive$"
       },
       "weight": 1
-    },
-    {
-      "id": "inference-perf-ran",
-      "describe": "The inference-perf summary exists and counts answered requests",
-      "run": "jq -r '.successes.count' labs/m10/results/inference-perf-summary.json",
-      "assert": {
-        "matches": "^([5-9][0-9]|[1-9][0-9]{2,})$"
-      },
-      "weight": 2
     }
   ]
 }

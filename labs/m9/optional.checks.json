@@ -1,0 +1,49 @@
+{
+  "checks": [
+    {
+      "id": "scaledobject-guarded",
+      "describe": "The trigger query is the guarded one (clamp_min around the metric)",
+      "run": "kubectl --context kind-opsmate -n opsmate get scaledobject sim-inflight -o jsonpath='{.spec.triggers[0].metadata.query}'",
+      "assert": {
+        "matches": "^sum\\(clamp_min\\(llm_d_epp_inflight_requests\\{job=\"opsmate-epp\"\\}, 0\\)\\)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "drain-graceful-clean",
+      "describe": "Ordinary deletes lost no request",
+      "run": "cat labs/m9/results/drain-1.load.log labs/m9/results/drain-2.load.log labs/m9/results/drain-3.load.log | grep -v '^load-' | awk '$2 != 200' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "drain-forced-ran",
+      "describe": "Three forced-delete runs exist and each finished its load",
+      "run": "grep -h '^load-summary' labs/m9/results/drain-force-1.load.log labs/m9/results/drain-force-2.load.log labs/m9/results/drain-force-3.load.log | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "placement-demo-exists",
+      "describe": "The place-demo Deployment from the optional placement section exists",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy place-demo -o name",
+      "assert": {
+        "matches": "^deployment.apps/place-demo$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "fake-gpu-counter",
+      "describe": "The node advertises the two-GPU counter of the optional placement section",
+      "run": "kubectl --context kind-opsmate get node opsmate-control-plane -o jsonpath='{.status.capacity.nvidia\\.com/gpu}'",
+      "assert": {
+        "matches": "^2$"
+      },
+      "weight": 1
+    }
+  ]
+}

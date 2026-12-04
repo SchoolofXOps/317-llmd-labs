@@ -17,6 +17,7 @@ UID_="$(curl -fsS -m 20 -u "${AUTH}" "http://127.0.0.1:${PORT}/api/search?type=d
 [ -n "${UID_}" ] || { echo "no dashboard matches '${1}'" >&2; exit 1; }
 DASH="$(curl -fsS -m 20 -u "${AUTH}" "http://127.0.0.1:${PORT}/api/dashboards/uid/${UID_}")"
 echo "dashboard: $(jq -r '.dashboard.title' <<<"${DASH}")"
+printf '%-6s %-4s %s\n' state n panel
 END=$(date +%s); START=$((END - 900))
 DATA=0; BLANK=0
 while IFS= read -r panel; do

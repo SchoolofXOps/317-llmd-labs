@@ -1,0 +1,31 @@
+{
+  "checks": [
+    {
+      "id": "open-and-closed",
+      "describe": "One closed-loop and one open-loop run exist (optional section on open and closed load)",
+      "run": "jq -rs '.[] | select(.header == true) | .mode' labs/m10/results/closed-demo.jsonl labs/m10/results/open-demo.jsonl | tr '\\n' ' '",
+      "assert": {
+        "matches": "^closed open $"
+      },
+      "weight": 1
+    },
+    {
+      "id": "stall-hidden",
+      "describe": "The capped client hid the delay: its p95 counted from the due time is at least 3 times its p95 counted from the send (optional section on the stall)",
+      "run": "bash labs/m10/report.sh co-capped | tail -n 1 | awk '{print ($9 > 3 * $8) ? \"hidden\" : \"not-hidden\"}'",
+      "assert": {
+        "matches": "^hidden$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "inference-perf-ran",
+      "describe": "The inference-perf summary exists and counts answered requests (optional inference-perf section)",
+      "run": "jq -r '.successes.count' labs/m10/results/inference-perf-summary.json",
+      "assert": {
+        "matches": "^([5-9][0-9]|[1-9][0-9]{2,})$"
+      },
+      "weight": 2
+    }
+  ]
+}

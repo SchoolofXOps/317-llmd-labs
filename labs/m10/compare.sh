@@ -11,6 +11,7 @@ ROUNDS="${1:?usage: bash labs/m10/compare.sh <rounds> [rate] [seconds] [first-ro
 LAST=$((FIRST + ROUNDS - 1))
 set_replicas() { k scale deploy/sim --replicas="$1" >/dev/null; wait_ready "$1" 180; sleep 15; }   # 15 s: the router and Prometheus notice the change
 trap 'k scale deploy/sim --replicas=3 >/dev/null 2>&1 || true; xargs kill <"${PIDFILE}" 2>/dev/null || true; rm -f "${PIDFILE}"' EXIT
+bash "${HERE}/report.sh"   # the column names, once
 for i in $(seq "${FIRST}" "${LAST}"); do
   for cfg in base:3:0 plus:4:1; do
     IFS=: read -r name n off <<<"${cfg}"

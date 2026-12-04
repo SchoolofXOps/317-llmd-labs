@@ -1,0 +1,85 @@
+{
+  "checks": [
+    {
+      "id": "crd-versions",
+      "describe": "The CRD serves v1 and v1alpha2 and stores v1alpha2 (optional section on API versions)",
+      "run": "kubectl --context kind-opsmate get crd inferenceobjectives.llm-d.ai -o json | jq -c '{served: [.spec.versions[] | select(.served) | .name], stored: .status.storedVersions}'",
+      "assert": {
+        "matches": "\"served\":\\[\"v1\",\"v1alpha2\"\\],\"stored\":\\[\"v1alpha2\"\\]"
+      },
+      "weight": 1
+    },
+    {
+      "id": "ttl-shortened",
+      "describe": "The agents that asked for a 2 s wait were refused with rejected-ttl-expired (optional section on a shorter wait)",
+      "run": "jq -r 'select(.status == 429) | .reason' labs/m11/results/ttl-1.jsonl | sort -u | tr '\\n' ' '",
+      "assert": {
+        "matches": "^rejected-ttl-expired $"
+      },
+      "weight": 1
+    },
+    {
+      "id": "tenants-runs-alternated",
+      "describe": "Six tenant runs exist: tenants-A-N then tenants-B-N for N = 1 to 3 (optional fairness section)",
+      "run": "ls labs/m11/results | grep -c -E '^tenants-[AB]-[123]\\.jsonl$'",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "round-robin-helps-small-team",
+      "describe": "Round robin cut the light team's median queue wait to under half of the shared line's, in every round (optional fairness section)",
+      "run": "for n in 1 2 3; do a=$(jq -s '[.[] | select(.cls == \"agent\" and .warm == false and .tenant == \"team-b\" and .status == 200 and .queue_ms != null) | .queue_ms] | sort | .[(length / 2 | floor)] // -1' labs/m11/results/tenants-A-$n.jsonl); b=$(jq -s '[.[] | select(.cls == \"agent\" and .warm == false and .tenant == \"team-b\" and .status == 200 and .queue_ms != null) | .queue_ms] | sort | .[(length / 2 | floor)] // -1' labs/m11/results/tenants-B-$n.jsonl); echo \"$a $b\" | awk '{printf \"%s \", ($1 < 0 || $2 < 0) ? \"no\" : ($2 * 2 < $1) ? \"yes\" : \"no\"}'; done",
+      "assert": {
+        "matches": "^yes yes yes $"
+      },
+      "weight": 3
+    },
+    {
+      "id": "tenant-limit-removed",
+      "describe": "No gateway policy is left (optional gateway section)",
+      "run": "kubectl --context kind-opsmate -n opsmate get agentgatewaypolicies.agentgateway.dev -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prometheus-ready",
+      "describe": "Prometheus is Ready in namespace monitoring (optional metrics section)",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy prometheus-server -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "grafana-ready",
+      "describe": "Grafana is Ready in namespace monitoring (optional metrics section)",
+      "run": "kubectl --context kind-opsmate -n monitoring get deploy grafana -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "prometheus-has-flow-series",
+      "describe": "Prometheus holds the router's flow-control pool saturation gauge (optional metrics section)",
+      "run": "kubectl --context kind-opsmate get --raw '/api/v1/namespaces/monitoring/services/prometheus-server:80/proxy/api/v1/query?query=llm_d_epp_flow_control_pool_saturation' | jq -r '.data.result | length'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "starvation-run-exists",
+      "describe": "The starvation run exists and the agents were shed or starved while chat was served (optional starvation section)",
+      "run": "jq -s '[.[] | select(.cls == \"agent\" and .warm == false)] | {ok: ([.[] | select(.status == 200)] | length), shed: ([.[] | select(.status == 429)] | length)} | if .shed > .ok then \"agents-starved\" else \"agents-served\" end' -r labs/m11/results/starve-1.jsonl",
+      "assert": {
+        "matches": "^agents-starved$"
+      },
+      "weight": 2
+    }
+  ]
+}

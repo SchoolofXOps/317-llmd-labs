@@ -15,4 +15,4 @@ vm() { docker exec opsmate-control-plane cat /proc/loadavg 2>/dev/null | cut -d'
 k exec -i loadclient -- env MODE="${MODE}" "${LOAD}" SECONDS_TOTAL="${SECS}" WARMUP="${WARM}" SEED="${SEED:-42}" PROMPT_SEED="${PROMPT_SEED:-${SEED:-42}}" MAX_TOKENS="${MAX_TOKENS:-50}" MAXCONC="${MAXCONC:-200}" TRACEPARENT="${TRACEPARENT:-}" \
   python -u - < "${HERE}/load.py" > "${HERE}/results/${LABEL}.jsonl"
 { echo "end    host $(uptime | sed 's/.*load averages*: //')  vm $(vm)"; } >> "${HERE}/results/${LABEL}.uptime"
-bash "${HERE}/report.sh" "${LABEL}" | tail -n 1
+bash "${HERE}/report.sh" "${LABEL}"

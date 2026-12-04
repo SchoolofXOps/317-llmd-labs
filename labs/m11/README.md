@@ -10,10 +10,13 @@
 | `report.sh <label> ...`, `tenants.sh <label> ...` | Per-class and per-tenant tables from run files. |
 | `compare.sh classes\|tenants <rounds>` | The A/B: alternate two router policies, round after round. |
 | `ask.sh` | One request through the gateway; prints what the client sees (status, router headers, body). |
+| `burst.sh` | A one-second burst from two tenants through the gateway (optional gateway section). |
 | `tenant-limit.yaml` | A per-tenant ceiling at the gateway (`AgentgatewayPolicy`, conditional local rate limit). |
 | `deep-dive/` | Deep Dive values files and helpers. |
 | `catch-up.sh` | Rebuilds the end state of the lab on top of the M6 end state. |
 | `results/` | YOUR run files. Written by you, kept after the Teardown, never published. |
-| `checks.json`, `teardown.checks.json`, `deep-dive.checks.json` | Run with `bash labs/verify m11 [teardown\|deep-dive]`. |
+| `checks.json` | The core path of the lab (Steps 1 to 11). Run with `bash labs/verify m11`. |
+| `optional.checks.json` | The optional sections of the lab (API versions, shorter wait, fairness, gateway ceiling, metrics, starvation). Run with `bash labs/verify m11 optional`; a check for a section you skipped fails. |
+| `teardown.checks.json`, `deep-dive.checks.json` | Run with `bash labs/verify m11 [teardown\|deep-dive]`. |
 
 Run everything from the repository root. All latency figures are SIMULATED. Pins: see `labs/opsmate-platform/PINS.md`.
