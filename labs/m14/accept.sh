@@ -4,7 +4,7 @@
 # specific number. Run from the repository root. Changes nothing.
 set -uo pipefail
 D="${M14_DIR:-labs/m14}"   # M14_DIR=labs/m14/sample points the checks at the worked sample
-R="${D}/results"
+R="${D}/results"; [ -d "${D}/runs" ] && R="${D}/runs"   # the worked sample keeps its run files in runs/ (results/ folders are never published)
 cnt() { ls $1 2>/dev/null | wc -l | tr -d ' '; }
 case "${1:-}" in
   runs-routing)    echo "baseline=$(cnt "${R}/baseline-[0-9]*.json") improved=$(cnt "${R}/improved-[0-9]*.json")";;

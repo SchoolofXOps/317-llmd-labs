@@ -1,0 +1,37 @@
+{
+  "label": "improved-2",
+  "url": "http://inference-gateway:80",
+  "salt": "010883",
+  "seed": 7,
+  "workers": 6,
+  "requests": 300,
+  "families": 9,
+  "hot": 0.0,
+  "ok": 300,
+  "errors": 0,
+  "failed_statuses": {},
+  "wall_seconds": 8.53,
+  "preflight": {
+    "tries": 3,
+    "seconds": 1.2,
+    "ready": true
+  },
+  "per_pod_requests": {
+    "sim-79786dc7cd-4phz4": 36,
+    "sim-79786dc7cd-qs4x9": 139,
+    "sim-79786dc7cd-r692b": 125
+  },
+  "prompt_tokens": 49800,
+  "cached_tokens": 41904,
+  "hit_ratio": 0.841,
+  "cold_requests": 9,
+  "mean_prompt_tokens": 166,
+  "pods_per_family_mean": 1.0,
+  "max_waiting_any_pod": 2,
+  "ttft_seconds_SIMULATED": {
+    "p50": 0.119,
+    "p95": 0.21
+  },
+  "router_config": "/config/approx-prefix.yaml",
+  "finished_at": 1796484022
+}

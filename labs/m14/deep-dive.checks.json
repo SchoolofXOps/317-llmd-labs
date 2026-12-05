@@ -3,7 +3,7 @@
     {
       "id": "dd-sample-files",
       "describe": "The worked sample's report, note and run files are present",
-      "run": "ls labs/m14/sample/report.md labs/m14/sample/incident-note.md labs/m14/sample/results | wc -l | tr -d ' '",
+      "run": "ls labs/m14/sample/report.md labs/m14/sample/incident-note.md labs/m14/sample/runs | wc -l | tr -d ' '",
       "assert": {
         "matches": "^([1-9][0-9]+)$"
       },
@@ -45,7 +45,7 @@
       "describe": "The sample's report has every section, no placeholder and a real screenshot",
       "run": "(M14_DIR=labs/m14/sample bash labs/m14/accept.sh report-sections; M14_DIR=labs/m14/sample bash labs/m14/accept.sh report-screenshot) | tr '\\n' ' '",
       "assert": {
-        "matches": "^all sections present found: labs/m14/sample/results/dashboard.png $"
+        "matches": "^all sections present found: labs/m14/sample/runs/dashboard.png $"
       },
       "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
       "weight": 1
