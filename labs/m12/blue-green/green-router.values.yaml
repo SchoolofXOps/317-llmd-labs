@@ -1,0 +1,19 @@
+# A second router for the green pool. Release name: opsmate-green. It creates the InferencePool "opsmate-green" and its own router
+# Deployment, and NO HTTPRoute (the existing route "opsmate" gets a second backend instead).
+router:
+  modelServers:
+    matchLabels:
+      app: sim-green
+  epp:
+    flags:
+      v: 4
+      metrics-endpoint-auth: false
+    terminationGracePeriodSeconds: 10
+    resources:
+      requests: {cpu: 100m, memory: 128Mi}
+      limits: {memory: 512Mi}
+    pluginsConfigFile: default-plugins.yaml
+provider:
+  name: none
+httpRoute:
+  create: false

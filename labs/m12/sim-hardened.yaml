@@ -1,0 +1,68 @@
+# The model servers with a safer rollout: new pods start before old ones stop, the pod keeps serving while it is removed from the
+# router, a hung process is restarted, and a missed health check is noticed in seconds. Everything else is labs/opsmate-platform/base/sim.yaml.
+# OpsMate model servers: three copies of llm-d-inference-sim (no GPU, no real model).
+# They speak the OpenAI API and the vLLM /metrics names, so routers and dashboards
+# cannot tell them from real vLLM pods.
+#
+# Three replicas because routing needs a choice: with one pod every policy "works".
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sim
+  namespace: opsmate
+  labels:
+    app: sim
+spec:
+  replicas: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate: {maxUnavailable: 0, maxSurge: 1}   # capacity never drops below 3 Ready pods during a rollout
+  selector:
+    matchLabels:
+      app: sim
+  template:
+    metadata:
+      labels:
+        app: sim
+        llm-d.ai/engine-type: vllm
+    spec:
+      terminationGracePeriodSeconds: 45     # longer than the longest answer, so SIGTERM never cuts a stream
+      containers:
+        - name: sim
+          # v1.2.0, pinned by multi-arch index digest (amd64 + arm64).
+          image: ghcr.io/llm-d/llm-d-inference-sim:v1.2.0@sha256:9992453829c0dea8d120b8e0322bb0e4237cbb3c6d9ea3bdce060410c40c91c9
+          args:
+            # Clients (and the router) all use ONE model name: "opsmate-chat". Keep it identical
+            # everywhere (sim, tokenizer service, requests): the router's cache index is keyed by it.
+            - --model=opsmate-chat
+            - --port=8000
+            - --max-num-seqs=4            # small on purpose: queues build up fast
+            - --time-to-first-token=200ms
+            - --inter-token-latency=20ms
+          env:
+            # POD_NAME makes the sim answer with an "x-inference-pod" header: your
+            # easiest way to see which replica served a request.
+            - name: POD_NAME
+              valueFrom: {fieldRef: {fieldPath: metadata.name}}
+            - name: POD_NAMESPACE
+              valueFrom: {fieldRef: {fieldPath: metadata.namespace}}
+            - name: POD_IP
+              valueFrom: {fieldRef: {fieldPath: status.podIP}}
+          ports:
+            - {name: http, containerPort: 8000}
+          lifecycle:
+            preStop:
+              sleep: {seconds: 5}               # keep serving for 5 s after the pod is marked terminating, while the router drops it
+          readinessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 2
+            failureThreshold: 2                 # NotReady after about 4 s of no answer (base: 15 s)
+          livenessProbe:
+            httpGet: {path: /health, port: 8000}
+            periodSeconds: 5
+            failureThreshold: 3                 # a hung process is restarted after about 15 s
+            timeoutSeconds: 2
+            terminationGracePeriodSeconds: 5    # when LIVENESS fails, stop the container within 5 s (not the pod's 45 s)
+          resources:
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {memory: 256Mi}

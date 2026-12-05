@@ -1,0 +1,16 @@
+# Deep Dive only: ask the gateway to retry a request that came back 503, up to 2 more times, on the route "opsmate".
+apiVersion: agentgateway.dev/v1alpha1
+kind: AgentgatewayPolicy
+metadata:
+  name: retry-503
+  namespace: opsmate
+spec:
+  targetRefs:
+  - group: gateway.networking.k8s.io
+    kind: HTTPRoute
+    name: opsmate
+  traffic:
+    retry:
+      attempts: 2
+      codes: [503]
+      backoff: 100ms

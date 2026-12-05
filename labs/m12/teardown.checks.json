@@ -1,0 +1,202 @@
+{
+  "checks": [
+    {
+      "id": "td-router-single-default",
+      "describe": "The router is one replica, policy default, strategy Recreate (the M6 end state)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--config-file\") as $i | .[$i + 1])] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate /config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-only-one-router-pod",
+      "describe": "Exactly one router pod, none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l llm-d-router-gateway=opsmate-epp -o json | jq '[.items[] | select(.metadata.deletionTimestamp == null)] | length'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-leader-lease",
+      "describe": "No leader lease is left",
+      "run": "kubectl --context kind-opsmate -n opsmate get lease -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-green",
+      "describe": "No green pool (release, Deployment, InferencePool)",
+      "run": "(helm --kube-context kind-opsmate -n opsmate list -q | grep -c opsmate-green || true); kubectl --context kind-opsmate -n opsmate get deploy sim-green --ignore-not-found -o name | wc -l | tr -d ' '; kubectl --context kind-opsmate -n opsmate get inferencepool -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0\\n0\\n1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-route-one-backend",
+      "describe": "The HTTPRoute has one backend, the pool opsmate with weight 1",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o json | jq -r '.spec.rules[0].backendRefs | map(.name + \":\" + (.weight | tostring)) | join(\",\")'",
+      "assert": {
+        "matches": "^opsmate:1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-pdb",
+      "describe": "No PodDisruptionBudget",
+      "run": "kubectl --context kind-opsmate -n opsmate get pdb -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-no-policy",
+      "describe": "No AgentgatewayPolicy",
+      "run": "kubectl --context kind-opsmate -n opsmate get agentgatewaypolicies.agentgateway.dev -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-flaky",
+      "describe": "No sim-flaky Deployment",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-flaky --ignore-not-found -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-canary",
+      "describe": "No router canary pod or config",
+      "run": "kubectl --context kind-opsmate -n opsmate get pod/epp-canary configmap/epp-canary --ignore-not-found -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-sims-base",
+      "describe": "The sims run the base manifest: three Ready, five flags, readiness on /health, no liveness probe, strategy RollingUpdate with the default percentages",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '[.status.readyReplicas, (.spec.template.spec.containers[0].args | length), .spec.template.spec.containers[0].readinessProbe.httpGet.path, (.spec.template.spec.containers[0].livenessProbe | tostring), .spec.strategy.type, (.spec.strategy.rollingUpdate.maxSurge | tostring), (.spec.template.spec.terminationGracePeriodSeconds | tostring)] | join(\" \")'",
+      "assert": {
+        "matches": "^3 5 /health null RollingUpdate 25% 30$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "td-only-base-pods",
+      "describe": "Exactly three sim pods, none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.deletionTimestamp == null)] | length'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-gateway-pod-ready",
+      "describe": "The gateway proxy pod is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy inference-gateway -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-monitoring",
+      "describe": "No monitoring namespace and no KEDA",
+      "run": "kubectl --context kind-opsmate get ns -o name | grep -c -E '^namespace/(monitoring|keda)$' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-clients",
+      "describe": "No client pod is left in the opsmate namespace",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name | grep -v -E '^pod/(sim-|inference-gateway-|opsmate-epp-)' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No kubectl port-forward process for this cluster",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-stray-processes",
+      "describe": "No lab script or probe is still running on your machine",
+      "run": "ps aux | grep -c -E '[l]abs/m12/(event|compare|rollout|rollout-compare|fault|router|pdb-demo|deep-dive/[a-z-]+)\\.sh' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "The router objects match the Helm release (nothing patched by hand)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "td-flow-control-off",
+      "describe": "Flow control is off in the router config",
+      "run": "kubectl --context kind-opsmate -n opsmate get configmap opsmate-epp -o json | jq -r '.data | to_entries[] | .value' | grep -c -E 'featureGates|flowControl:' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "td-runs-kept",
+      "describe": "Your run files are kept (the Teardown does not delete labs/m12/results)",
+      "run": "ls labs/m12/results/*.jsonl | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([1-9][0-9]+)$"
+      },
+      "weight": 1
+    }
+  ]
+}

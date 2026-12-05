@@ -1,0 +1,11 @@
+# At most one model-server pod may be taken away voluntarily (drain, eviction) at a time. Crashes and node loss are not covered.
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: sim
+  namespace: opsmate
+spec:
+  maxUnavailable: 1
+  selector:
+    matchLabels:
+      app: sim

@@ -1,0 +1,17 @@
+# A deliberate mistake: the profile refers to a plugin name that is not declared. The router refuses to start with this file.
+router:
+  epp:
+    pluginsConfigFile: bad-ref.yaml
+    pluginsCustomConfig:
+      bad-ref.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: queue-scorer
+        - type: max-score-picker
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: queue
+            weight: 1
+          - pluginRef: max-score-picker

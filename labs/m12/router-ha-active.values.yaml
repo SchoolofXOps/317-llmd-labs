@@ -1,0 +1,5 @@
+# Two router replicas, both active: the gateway spreads requests over both. Each replica keeps its OWN prefix index and its own queues.
+router:
+  epp:
+    replicas: 2
+    haMode: all-active

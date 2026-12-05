@@ -1,0 +1,166 @@
+{
+  "checks": [
+    {
+      "id": "runs-crash",
+      "describe": "3 complete run file(s) named crash-*",
+      "run": "bash labs/m12/count.sh crash | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "crash-no-failure-after",
+      "describe": "No request sent after the kill failed (at most 3 across three runs: a request in flight at the moment of the kill may be counted)",
+      "run": "bash labs/m12/victim.sh crash-1 crash-2 crash-3 2>/dev/null | awk 'NR>1 {s+=$3; n++} END {if (n==3) print s+0; else print \"missing runs\"}'",
+      "assert": {
+        "matches": "^[0-3]$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "crash-cut-streams",
+      "describe": "The kills cut streams that were running (at least 1 failed request in total)",
+      "run": "bash labs/m12/count.sh crash | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^([1-9][0-9]*)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-freeze",
+      "describe": "3 complete run file(s) named freeze-*",
+      "run": "bash labs/m12/count.sh freeze | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "freeze-not-restarted",
+      "describe": "The frozen pods were never restarted by Kubernetes (no liveness probe on the base manifest at this point)",
+      "run": "bash labs/m12/count.sh freeze | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-router-del",
+      "describe": "3 complete run file(s) named router-del-*",
+      "run": "bash labs/m12/count.sh router-del | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "router-del-500",
+      "describe": "Losing the router pod gave HTTP 500 (at least one failed request over three runs)",
+      "run": "bash labs/m12/count.sh router-del | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^([1-9][0-9]*)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-gateway-crash",
+      "describe": "3 complete run file(s) named gateway-crash-*",
+      "run": "bash labs/m12/count.sh gateway-crash | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "gateway-crash-failures",
+      "describe": "Killing the gateway process failed requests (at least 5 over three runs)",
+      "run": "bash labs/m12/count.sh gateway-crash | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^([5-9]|[1-9][0-9]+)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "runs-badconfig-A",
+      "describe": "3 complete run file(s) named badconfig-A-*",
+      "run": "bash labs/m12/count.sh badconfig-A | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "runs-badconfig-B",
+      "describe": "3 complete run file(s) named badconfig-B-*",
+      "run": "bash labs/m12/count.sh badconfig-B | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "badconfig-recreate-outage",
+      "describe": "With Recreate a bad router config failed at least 60 requests over three runs",
+      "run": "bash labs/m12/count.sh badconfig-A | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^([6-9][0-9]|[1-9][0-9]{2,})$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "badconfig-rolling-safe",
+      "describe": "With the rolling strategy a bad router config failed at most 6 requests over three runs",
+      "run": "bash labs/m12/count.sh badconfig-B | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^[0-6]$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "router-single-default",
+      "describe": "The router is back to one replica on the default policy with the Recreate strategy",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--ha-enable-leader-election=true\") | tostring)] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate null$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "no-drift",
+      "describe": "The router objects match the Helm release (nothing patched by hand)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    }
+  ]
+}

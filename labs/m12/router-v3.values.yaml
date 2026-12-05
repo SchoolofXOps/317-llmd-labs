@@ -1,0 +1,5 @@
+# A harmless change that still forces a new router pod: log verbosity 3 instead of 4.
+router:
+  epp:
+    flags:
+      v: 3

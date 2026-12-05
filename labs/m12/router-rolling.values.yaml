@@ -1,0 +1,9 @@
+# Change how the router Deployment is replaced. The chart's default is Recreate (old pod stops, then the new pod starts).
+# RollingUpdate with maxUnavailable 0 starts the new pod first and stops the old one only when the new one is Ready.
+router:
+  epp:
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 0
+        maxSurge: 1

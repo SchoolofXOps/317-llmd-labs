@@ -1,0 +1,11 @@
+# Two router replicas, leader-elected: one serves, one waits as a standby (NotReady on purpose) and takes over if the leader goes.
+# The strategy lets `helm --wait` finish although the standby is never Ready.
+router:
+  epp:
+    replicas: 2
+    haMode: leader-elected
+    deploymentStrategy:
+      type: RollingUpdate
+      rollingUpdate:
+        maxUnavailable: 1
+        maxSurge: 0

@@ -1,0 +1,238 @@
+{
+  "checks": [
+    {
+      "id": "dd-timelines",
+      "describe": "The six freeze timelines exist (three base, three hardened)",
+      "run": "ls labs/m12/results/tl-default-?.timeline labs/m12/results/tl-hardened-?.timeline 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^6$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-default-not-restarted",
+      "describe": "On the base manifest the frozen pod was never restarted by Kubernetes",
+      "run": "grep -l 'restarts=[1-9]' labs/m12/results/tl-default-?.timeline 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-hardened-restarted",
+      "describe": "On the hardened manifest the liveness probe restarted the frozen pod in all three rounds",
+      "run": "grep -l 'restarts=1' labs/m12/results/tl-hardened-?.timeline 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-hardened-notready-faster",
+      "describe": "The hardened pod went NotReady sooner than the base pod in every pairing of rounds (slowest hardened is faster than the fastest base)",
+      "run": "h=$(for i in 1 2 3; do awk '/ready=False/ {print $1; exit}' labs/m12/results/tl-hardened-$i.timeline; done | sort -n | tail -n 1); d=$(for i in 1 2 3; do awk '/ready=False/ {print $1; exit}' labs/m12/results/tl-default-$i.timeline; done | sort -n | head -n 1); awk -v h=\"$h\" -v d=\"$d\" 'BEGIN {print (h != \"\" && d != \"\" && h + 0 < d + 0) ? \"yes\" : \"no\"}'",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-runs-stream-router-delete",
+      "describe": "3 complete run file(s) named stream-router-delete-*",
+      "run": "bash labs/m12/count.sh stream-router-delete | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-stream-router-kill",
+      "describe": "3 complete run file(s) named stream-router-kill-*",
+      "run": "bash labs/m12/count.sh stream-router-kill | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-stream-gateway-delete",
+      "describe": "3 complete run file(s) named stream-gateway-delete-*",
+      "run": "bash labs/m12/count.sh stream-gateway-delete | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-stream-gateway-kill",
+      "describe": "3 complete run file(s) named stream-gateway-kill-*",
+      "run": "bash labs/m12/count.sh stream-gateway-kill | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-stream-router-kill-cuts",
+      "describe": "Killing the router process cut running streams (at least 5 failed requests over three runs)",
+      "run": "bash labs/m12/count.sh stream-router-kill | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^([5-9]|[1-9][0-9]+)$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-stream-gateway-delete-clean",
+      "describe": "Deleting the gateway pod failed at most 3 requests over three runs of long streams",
+      "run": "bash labs/m12/count.sh stream-gateway-delete | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^[0-3]$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-runs-queue-A",
+      "describe": "3 complete run file(s) named queue-A-*",
+      "run": "bash labs/m12/count.sh queue-A | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-queue-B",
+      "describe": "3 complete run file(s) named queue-B-*",
+      "run": "bash labs/m12/count.sh queue-B | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-active-delete",
+      "describe": "3 complete run file(s) named active-delete-*",
+      "run": "bash labs/m12/count.sh active-delete | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-runs-active-crash",
+      "describe": "3 complete run file(s) named active-crash-*",
+      "run": "bash labs/m12/count.sh active-crash | sed 's/.*runs=//'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-active-delete-clean",
+      "describe": "Deleting one of two active routers failed at most 6 requests over three runs",
+      "run": "bash labs/m12/count.sh active-delete | sed 's/ runs=.*//;s/failed=//'",
+      "assert": {
+        "matches": "^[0-6]$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-node-restart-runs",
+      "describe": "Three node-restart timelines end with three good requests in a row",
+      "run": "grep -l 'three requests in a row' labs/m12/results/node-restart-?.timeline 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-rebuild-run",
+      "describe": "The rebuild timeline reports the platform up and the client pod ready",
+      "run": "grep -c -E 'platform up|client pod Ready' labs/m12/results/rebuild-1.timeline 2>/dev/null",
+      "assert": {
+        "matches": "^2$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-router-single-default",
+      "describe": "The router is back to one replica on the default policy with the Recreate strategy",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--config-file\") as $i | .[$i + 1])] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate /config/default-plugins.yaml$"
+      },
+      "weight": 3
+    },
+    {
+      "id": "dd-router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-lease",
+      "describe": "No leader lease is left",
+      "run": "kubectl --context kind-opsmate -n opsmate get lease -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-route-one-backend",
+      "describe": "The HTTPRoute is back to one backend, the pool opsmate with weight 1",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o json | jq -r '.spec.rules[0].backendRefs | map(.name + \":\" + (.weight | tostring)) | join(\",\")'",
+      "assert": {
+        "matches": "^opsmate:1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-controller-up",
+      "describe": "The agentgateway controller is running (1/1)",
+      "run": "kubectl --context kind-opsmate -n agentgateway-system get deploy agentgateway -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-no-flaky-no-policy",
+      "describe": "No sim-flaky Deployment and no AgentgatewayPolicy are left",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim-flaky --ignore-not-found -o name | wc -l | tr -d ' '; kubectl --context kind-opsmate -n opsmate get agentgatewaypolicies.agentgateway.dev -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0\\n0$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-sims-base",
+      "describe": "Three sims Ready on the base manifest (no liveness probe, five flags)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '[.status.readyReplicas, (.spec.template.spec.containers[0].args | length), (.spec.template.spec.containers[0].livenessProbe | tostring)] | join(\" \")'",
+      "assert": {
+        "matches": "^3 5 null$"
+      },
+      "weight": 2
+    },
+    {
+      "id": "dd-gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1
+    },
+    {
+      "id": "dd-no-drift",
+      "describe": "The router objects match the Helm release",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2
+    }
+  ]
+}
