@@ -1,0 +1,10 @@
+# The first one with a field the schema does not have: replica (not replicas).
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: opsmate-chat
+  namespace: opsmate
+spec:
+  model:
+    uri: hf://example/opsmate-chat
+  replica: 3

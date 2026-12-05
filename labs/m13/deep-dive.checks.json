@@ -1,0 +1,144 @@
+{
+  "checks": [
+    {
+      "id": "dd-crd-file-verified",
+      "describe": "The KServe CRD chart was downloaded and its sha256 matches the pin",
+      "run": "shasum -a 256 labs/m13/results/helm-chart-kserve-llmisvc-crd-v0.21.0.tgz 2>/dev/null || sha256sum labs/m13/results/helm-chart-kserve-llmisvc-crd-v0.21.0.tgz",
+      "assert": {
+        "contains": "be27803c432cb8db70f1c9c1f72ee8f6d14eaa74393df572212b41f603db081e"
+      },
+      "weight": 2,
+      "hint": "Part 3: bash labs/m13/deep-dive/kserve-crd.sh install downloads it into labs/m13/results/ (kept after the cleanup)"
+    },
+    {
+      "id": "dd-no-tenant-b",
+      "describe": "The tenant-b namespace is gone",
+      "run": "kubectl --context kind-opsmate get namespace tenant-b -o name 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2,
+      "hint": "Part 5: kubectl delete namespace tenant-b (wait for it to finish terminating)"
+    },
+    {
+      "id": "dd-no-referencegrant",
+      "describe": "The ReferenceGrant is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get referencegrant -o name 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "Part 5: kubectl delete referencegrant tenant-b-to-pool"
+    },
+    {
+      "id": "dd-namespace-unlabelled",
+      "describe": "The opsmate namespace no longer carries the team label",
+      "run": "kubectl --context kind-opsmate get namespace opsmate -o jsonpath='{.metadata.labels.team}' | wc -c | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "Part 5: kubectl label namespace opsmate team-"
+    },
+    {
+      "id": "dd-listener-same-namespace",
+      "describe": "The gateway listener accepts routes from its own namespace only again",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.spec.listeners[0].allowedRoutes.namespaces.from}'",
+      "assert": {
+        "matches": "^Same$"
+      },
+      "weight": 2,
+      "hint": "Part 5: kubectl apply -f labs/opsmate-platform/gateway/gateway.yaml"
+    },
+    {
+      "id": "dd-no-kserve-crd",
+      "describe": "No KServe CRD is left",
+      "run": "kubectl --context kind-opsmate get crd -o name | grep -c kserve.io; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2,
+      "hint": "Part 5: bash labs/m13/deep-dive/kserve-crd.sh remove"
+    },
+    {
+      "id": "dd-no-kserve-namespace",
+      "describe": "No kserve-crd namespace is left",
+      "run": "kubectl --context kind-opsmate get namespace kserve-crd -o name 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "Part 5: kserve-crd.sh remove deletes it; wait for it to finish terminating"
+    },
+    {
+      "id": "dd-no-kserve-controller",
+      "describe": "No KServe controller was installed (nothing in any namespace is called kserve-controller-manager)",
+      "run": "kubectl --context kind-opsmate get pods -A -o name | grep -c kserve-controller; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "This course installs the CRD only"
+    },
+    {
+      "id": "dd-opsmate-route-accepted",
+      "describe": "The platform's own route is still Accepted",
+      "run": "kubectl --context kind-opsmate -n opsmate get httproute opsmate -o jsonpath='{.status.parents[0].conditions[?(@.type==\"Accepted\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 2,
+      "hint": "kubectl get httproute opsmate -o yaml"
+    },
+    {
+      "id": "dd-router-single-default",
+      "describe": "The router is one replica, policy default, strategy Recreate",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--config-file\") as $i | .[$i + 1])] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate /config/default-plugins.yaml$"
+      },
+      "weight": 1,
+      "hint": "bash labs/m12/router.sh"
+    },
+    {
+      "id": "dd-gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1,
+      "hint": "kubectl get gateway inference-gateway -o yaml"
+    },
+    {
+      "id": "dd-sims-ready",
+      "describe": "Three sims are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1,
+      "hint": "kubectl get pods -l app=sim"
+    },
+    {
+      "id": "dd-no-clients",
+      "describe": "No client pod is left",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name | grep -c -E 'loadclient|lookalike'; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "kubectl delete pod loadclient"
+    },
+    {
+      "id": "dd-no-helm-drift",
+      "describe": "The router objects match the Helm release",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "helm get manifest opsmate | kubectl diff -f -"
+    }
+  ]
+}

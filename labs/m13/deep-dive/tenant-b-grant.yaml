@@ -1,0 +1,11 @@
+# The platform team's side, part 2: let HTTPRoutes in tenant-b refer to the InferencePool named opsmate in this namespace.
+apiVersion: gateway.networking.k8s.io/v1beta1
+kind: ReferenceGrant
+metadata:
+  name: tenant-b-to-pool
+  namespace: opsmate
+spec:
+  from:
+    - {group: gateway.networking.k8s.io, kind: HTTPRoute, namespace: tenant-b}
+  to:
+    - {group: inference.networking.k8s.io, kind: InferencePool, name: opsmate}

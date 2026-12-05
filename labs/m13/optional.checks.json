@@ -1,0 +1,54 @@
+{
+  "checks": [
+    {
+      "id": "rotate-old-cert-kept",
+      "describe": "The old certificate copy exists (optional section: rotate the certificate)",
+      "run": "test -s labs/m13/results/gateway-old.crt && echo yes || echo no",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 1,
+      "hint": "Run the optional section on rotating the certificate"
+    },
+    {
+      "id": "rotate-cert-changed",
+      "describe": "The certificate in use differs from the old copy (optional section: rotate the certificate)",
+      "run": "a=$(openssl x509 -in labs/m13/results/gateway-old.crt -noout -fingerprint -sha256 2>/dev/null); b=$(openssl x509 -in labs/m13/results/gateway.crt -noout -fingerprint -sha256 2>/dev/null); [ -n \"$a\" ] && [ \"$a\" != \"$b\" ] && echo changed || echo same",
+      "assert": {
+        "matches": "^changed$"
+      },
+      "weight": 2,
+      "hint": "Run make-cert.sh a second time after saving the old certificate"
+    },
+    {
+      "id": "rotate-served-new",
+      "describe": "The gateway serves the new certificate (optional section: rotate the certificate)",
+      "run": "bash labs/m13/tls/curl-https.sh trusted 2>&1 | tail -n 1",
+      "assert": {
+        "matches": "^HTTP 200, certificate check 0"
+      },
+      "weight": 2,
+      "hint": "The gateway reads the changed Secret without a restart; wait a few seconds"
+    },
+    {
+      "id": "portforward-not-for-oncall",
+      "describe": "oncall cannot port-forward (optional section: what a NetworkPolicy does not stop)",
+      "run": "kubectl --context kind-opsmate -n opsmate auth can-i create pods/portforward --as system:serviceaccount:opsmate:oncall",
+      "assert": {
+        "matches": "^no$"
+      },
+      "weight": 1,
+      "hint": "The Role in rbac.yaml does not list pods/portforward"
+    },
+    {
+      "id": "drift-healed",
+      "describe": "The sims are back to three and the cluster matches the render (optional section: drift)",
+      "run": "kubectl --context kind-opsmate diff -f labs/m13/results/platform.yaml >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2,
+      "hint": "kubectl apply -f labs/opsmate-platform/base/sim.yaml"
+    }
+  ]
+}

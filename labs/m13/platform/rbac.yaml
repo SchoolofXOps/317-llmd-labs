@@ -1,0 +1,29 @@
+# The on-call engineer's access to the platform: read pods and their logs in one namespace. Nothing else.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: oncall
+  namespace: opsmate
+automountServiceAccountToken: false
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: oncall-read
+  namespace: opsmate
+rules:
+  - apiGroups: [""]
+    resources: ["pods", "pods/log", "events"]
+    verbs: ["get", "list", "watch"]
+  - apiGroups: ["gateway.networking.k8s.io", "inference.networking.k8s.io"]
+    resources: ["gateways", "httproutes", "inferencepools"]
+    verbs: ["get", "list", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: oncall-read
+  namespace: opsmate
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: oncall-read}
+subjects:
+  - {kind: ServiceAccount, name: oncall, namespace: opsmate}

@@ -1,0 +1,22 @@
+# The gateway with a second listener: HTTPS on 443, the certificate read from a Secret in the same namespace.
+# The plain HTTP listener stays for traffic inside the cluster.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: inference-gateway
+  namespace: opsmate
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes: {namespaces: {from: Same}}
+    - name: https
+      port: 443
+      protocol: HTTPS
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - {kind: Secret, name: opsmate-gateway-tls}
+      allowedRoutes: {namespaces: {from: Same}}

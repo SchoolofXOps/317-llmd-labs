@@ -1,0 +1,42 @@
+# Who may open a connection to the model servers and to the router. Everything else is dropped.
+# A pod that no policy selects accepts any connection; the first policy that selects it turns that off.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: sim-ingress
+  namespace: opsmate
+spec:
+  podSelector:
+    matchLabels: {app: sim}                 # the model servers
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {gateway.networking.k8s.io/gateway-name: inference-gateway}   # the gateway proxy sends the requests
+        - podSelector:
+            matchLabels: {llm-d-router-gateway: opsmate-epp}                           # the router reads each server's metrics
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}                     # Prometheus (M9) scrapes /metrics
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: router-ingress
+  namespace: opsmate
+spec:
+  podSelector:
+    matchLabels: {llm-d-router-gateway: opsmate-epp}   # the router (EPP)
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels: {gateway.networking.k8s.io/gateway-name: inference-gateway}
+      ports:
+        - {protocol: TCP, port: 9002}                    # the gateway asks the router where to send each request
+    - from:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: monitoring}
+      ports:
+        - {protocol: TCP, port: 9090}                    # the router's own metrics

@@ -1,0 +1,18 @@
+# A pod that carries the gateway's label. It is not the gateway. Lab-only: removed in the Teardown.
+apiVersion: v1
+kind: Pod
+metadata:
+  name: lookalike
+  namespace: opsmate
+  labels:
+    gateway.networking.k8s.io/gateway-name: inference-gateway
+spec:
+  terminationGracePeriodSeconds: 1
+  automountServiceAccountToken: false
+  containers:
+    - name: client
+      image: python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+      command: ["sleep", "infinity"]
+      resources:
+        requests: {cpu: 50m, memory: 64Mi}
+        limits: {memory: 256Mi}

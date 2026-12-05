@@ -1,0 +1,9 @@
+[req]
+distinguished_name = dn
+x509_extensions = v3
+prompt = no
+[dn]
+CN = opsmate.example.test
+[v3]
+subjectAltName = DNS:opsmate.example.test,DNS:localhost
+basicConstraints = CA:FALSE

@@ -1,0 +1,194 @@
+{
+  "checks": [
+    {
+      "id": "oncall-can-list-pods",
+      "describe": "The oncall account can list pods in the namespace",
+      "run": "kubectl --context kind-opsmate -n opsmate auth can-i list pods --as system:serviceaccount:opsmate:oncall",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 2,
+      "hint": "Step 3: kubectl apply -f labs/m13/platform/rbac.yaml"
+    },
+    {
+      "id": "oncall-no-secrets",
+      "describe": "The oncall account cannot read Secrets",
+      "run": "kubectl --context kind-opsmate -n opsmate auth can-i get secrets --as system:serviceaccount:opsmate:oncall",
+      "assert": {
+        "matches": "^no$"
+      },
+      "weight": 2,
+      "hint": "Step 3: the Role must not list secrets"
+    },
+    {
+      "id": "oncall-no-exec",
+      "describe": "The oncall account cannot run commands in pods",
+      "run": "kubectl --context kind-opsmate -n opsmate auth can-i create pods/exec --as system:serviceaccount:opsmate:oncall",
+      "assert": {
+        "matches": "^no$"
+      },
+      "weight": 1,
+      "hint": "Step 3: the Role grants get, list and watch on pods and pods/log only"
+    },
+    {
+      "id": "router-no-secrets",
+      "describe": "The router's service account cannot read Secrets",
+      "run": "kubectl --context kind-opsmate -n opsmate auth can-i get secrets --as system:serviceaccount:opsmate:opsmate-epp",
+      "assert": {
+        "matches": "^no$"
+      },
+      "weight": 2,
+      "hint": "Step 2: the chart's Roles are read-only on pods, the pool and two llm-d objects"
+    },
+    {
+      "id": "router-no-other-namespaces",
+      "describe": "The router's service account cannot list pods in kube-system",
+      "run": "kubectl --context kind-opsmate auth can-i list pods -n kube-system --as system:serviceaccount:opsmate:opsmate-epp",
+      "assert": {
+        "matches": "^no$"
+      },
+      "weight": 1,
+      "hint": "Step 2: its Roles are namespaced"
+    },
+    {
+      "id": "netpol-sim-ingress",
+      "describe": "NetworkPolicy sim-ingress exists and selects the model servers",
+      "run": "kubectl --context kind-opsmate -n opsmate get networkpolicy sim-ingress -o jsonpath='{.spec.podSelector.matchLabels.app}'",
+      "assert": {
+        "matches": "^sim$"
+      },
+      "weight": 2,
+      "hint": "Step 4: kubectl apply -f labs/m13/platform/networkpolicy.yaml"
+    },
+    {
+      "id": "netpol-router-ingress",
+      "describe": "NetworkPolicy router-ingress exists",
+      "run": "kubectl --context kind-opsmate -n opsmate get networkpolicy router-ingress -o name",
+      "assert": {
+        "matches": "router-ingress"
+      },
+      "weight": 1,
+      "hint": "Step 4: the same file holds both policies"
+    },
+    {
+      "id": "direct-path-dropped",
+      "describe": "A pod outside the gateway cannot reach a model server (the connection times out)",
+      "run": "bash labs/m13/reach.sh loadclient sim | tail -n 1",
+      "assert": {
+        "contains": "TIMEOUT"
+      },
+      "weight": 3,
+      "hint": "Step 4: loadclient must be running (Step 1); if it answers HTTP 200 the policy is not applied or not yet enforced"
+    },
+    {
+      "id": "gateway-path-open",
+      "describe": "The same pod reaches the platform through the gateway",
+      "run": "bash labs/m13/reach.sh loadclient gateway | tail -n 1",
+      "assert": {
+        "contains": "HTTP 200"
+      },
+      "weight": 3,
+      "hint": "Step 4: the gateway and router must be Ready"
+    },
+    {
+      "id": "label-is-not-identity",
+      "describe": "A pod that only carries the gateway's label gets through the policy",
+      "run": "bash labs/m13/reach.sh lookalike sim | tail -n 1",
+      "assert": {
+        "contains": "HTTP 200"
+      },
+      "weight": 1,
+      "hint": "Step 5: kubectl apply -f labs/m13/lookalike.yaml"
+    },
+    {
+      "id": "tls-secret",
+      "describe": "The Secret holds a TLS pair",
+      "run": "kubectl --context kind-opsmate -n opsmate get secret opsmate-gateway-tls -o jsonpath='{.type}'",
+      "assert": {
+        "matches": "^kubernetes.io/tls$"
+      },
+      "weight": 2,
+      "hint": "Step 6: bash labs/m13/tls/make-cert.sh"
+    },
+    {
+      "id": "tls-listener-programmed",
+      "describe": "The gateway's https listener is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.listeners[?(@.name==\"https\")].conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 2,
+      "hint": "Step 6: kubectl apply -f labs/m13/platform/gateway.yaml, then read the listener conditions"
+    },
+    {
+      "id": "tls-trusted-ok",
+      "describe": "A client that trusts the certificate gets an answer over HTTPS",
+      "run": "bash labs/m13/tls/curl-https.sh trusted 2>&1 | tail -n 1",
+      "assert": {
+        "matches": "^HTTP 200, certificate check 0"
+      },
+      "weight": 3,
+      "hint": "Step 6: labs/m13/results/gateway.crt must be the certificate in the Secret"
+    },
+    {
+      "id": "tls-untrusted-refused",
+      "describe": "A client that does not trust the certificate is refused",
+      "run": "bash labs/m13/tls/curl-https.sh untrusted 2>&1",
+      "assert": {
+        "contains": "SSL certificate problem"
+      },
+      "weight": 2,
+      "hint": "Step 6: curl exits 60 without --cacert"
+    },
+    {
+      "id": "no-private-key-on-disk",
+      "describe": "The private key is not left on your disk",
+      "run": "ls labs/m13/results/ | grep -c -i key; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "make-cert.sh deletes the key; look for stray .key files in labs/m13/results/"
+    },
+    {
+      "id": "render-written",
+      "describe": "The render holds the platform's objects (at least 15)",
+      "run": "grep -c '^kind:' labs/m13/results/platform.yaml",
+      "assert": {
+        "matches": "^(1[5-9]|[2-9][0-9]|[1-9][0-9]{2,})$"
+      },
+      "weight": 2,
+      "hint": "Step 7: bash labs/m13/render.sh"
+    },
+    {
+      "id": "render-matches-cluster",
+      "describe": "The cluster matches the rendered platform (kubectl diff exit code 0)",
+      "run": "kubectl --context kind-opsmate diff -f labs/m13/results/platform.yaml >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 3,
+      "hint": "Step 7: run kubectl diff -f labs/m13/results/platform.yaml to see which object differs; render again after any change to the files"
+    },
+    {
+      "id": "sims-ready",
+      "describe": "Three sim replicas are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1,
+      "hint": "kubectl get pods -l app=sim"
+    },
+    {
+      "id": "gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1,
+      "hint": "kubectl get gateway inference-gateway -o yaml"
+    }
+  ]
+}

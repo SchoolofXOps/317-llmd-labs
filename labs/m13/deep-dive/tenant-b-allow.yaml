@@ -1,0 +1,18 @@
+# The platform team's side, part 1: let routes from namespaces labelled team=a or team=b attach to the gateway's http listener.
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: inference-gateway
+  namespace: opsmate
+spec:
+  gatewayClassName: agentgateway
+  listeners:
+    - name: http
+      port: 80
+      protocol: HTTP
+      allowedRoutes:
+        namespaces:
+          from: Selector
+          selector:
+            matchExpressions:
+              - {key: team, operator: In, values: [a, b]}   # the platform's own namespace is labelled team=a

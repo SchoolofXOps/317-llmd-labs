@@ -1,0 +1,134 @@
+{
+  "checks": [
+    {
+      "id": "td-no-netpol",
+      "describe": "No NetworkPolicy is left in the namespace",
+      "run": "kubectl --context kind-opsmate -n opsmate get networkpolicy -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2,
+      "hint": "kubectl delete -f labs/m13/platform/networkpolicy.yaml"
+    },
+    {
+      "id": "td-no-oncall",
+      "describe": "The oncall account, Role and binding are gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get sa,role,rolebinding -o name | grep -c oncall; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "kubectl delete -f labs/m13/platform/rbac.yaml"
+    },
+    {
+      "id": "td-no-secret",
+      "describe": "The gateway certificate Secret is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get secret opsmate-gateway-tls -o name 2>/dev/null | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "kubectl delete secret opsmate-gateway-tls"
+    },
+    {
+      "id": "td-one-listener",
+      "describe": "The gateway has one listener (http) again",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.spec.listeners[*].name}'",
+      "assert": {
+        "matches": "^http$"
+      },
+      "weight": 2,
+      "hint": "kubectl apply -f labs/opsmate-platform/gateway/gateway.yaml"
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1,
+      "hint": "kubectl get gateway inference-gateway -o yaml"
+    },
+    {
+      "id": "td-gateway-pod-ready",
+      "describe": "The gateway proxy pod is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l gateway.networking.k8s.io/gateway-name=inference-gateway -o jsonpath='{.items[0].status.containerStatuses[0].ready}'",
+      "assert": {
+        "matches": "^true$"
+      },
+      "weight": 1,
+      "hint": "kubectl get pods"
+    },
+    {
+      "id": "td-no-clients",
+      "describe": "No client pod is left in the opsmate namespace",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name | grep -c -E 'loadclient|lookalike'; true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "kubectl delete pod loadclient lookalike"
+    },
+    {
+      "id": "td-router-single-default",
+      "describe": "The router is one replica, policy default, strategy Recreate (the M6 end state)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--config-file\") as $i | .[$i + 1])] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate /config/default-plugins.yaml$"
+      },
+      "weight": 2,
+      "hint": "bash labs/m12/router.sh"
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 1,
+      "hint": "kubectl get pods"
+    },
+    {
+      "id": "td-sims-ready",
+      "describe": "Three sim pods are Ready, none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq '[.items[] | select(.metadata.deletionTimestamp == null) | select(any(.status.conditions[]?; .type == \"Ready\" and .status == \"True\"))] | length'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 1,
+      "hint": "kubectl get pods -l app=sim"
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "The router objects match the Helm release (nothing patched by hand)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "helm get manifest opsmate | kubectl diff -f -"
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No kubectl port-forward process for this cluster",
+      "run": "pgrep -fl 'kubectl.*kind-opsmate.*port-forward' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "The lab scripts stop their own port-forward; pkill -f port-forward if one is left"
+    },
+    {
+      "id": "td-results-kept",
+      "describe": "Your certificate file is kept (the Teardown does not delete labs/m13/results)",
+      "run": "test -s labs/m13/results/gateway.crt && echo yes || echo no",
+      "assert": {
+        "matches": "^yes$"
+      },
+      "weight": 1,
+      "hint": "Run Step 6 to make it"
+    }
+  ]
+}

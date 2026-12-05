@@ -1,0 +1,9 @@
+# The platform as one reviewable tree, rendered by labs/m13/render.sh (kubectl kustomize plus the pinned router chart).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../../opsmate-platform/base/sim.yaml       # the model servers (M2)
+  - ../../opsmate-platform/base/service.yaml   # their Service
+  - networkpolicy.yaml
+  - rbac.yaml
+  - gateway.yaml

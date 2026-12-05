@@ -1,0 +1,23 @@
+# The same service, but pointing at the objects you built by hand: the Gateway, the pool and the route.
+apiVersion: serving.kserve.io/v1alpha2
+kind: LLMInferenceService
+metadata:
+  name: opsmate-chat
+  namespace: opsmate
+spec:
+  model:
+    uri: hf://example/opsmate-chat
+    name: opsmate-chat
+  replicas: 3
+  router:
+    gateway:
+      refs:
+        - name: inference-gateway
+    route:
+      http:
+        refs:
+          - name: opsmate
+    scheduler:
+      pool:
+        ref:
+          name: opsmate

@@ -2,7 +2,7 @@
 
 Everything the labs install is listed here, by tag **and** digest. If a lab command and this file disagree, this file wins.
 Digests below are multi-arch index digests (they resolve to the right image on arm64 and amd64) unless a row says otherwise.
-Verified on 2026-11-29 (M9 rows: 2026-12-02, M10 and M11 rows: 2026-12-03) (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
+Verified on 2026-11-29 (M9 rows: 2026-12-02, M10 and M11 rows: 2026-12-03, M13 row: 2026-12-05) (macOS arm64, Rancher Desktop, kind v0.33.0). See `planning/lab-tests/spike-00-stack.md` for the evidence.
 
 ## Host tools
 
@@ -64,6 +64,7 @@ The Standalone chart is used only in the M5 Deep Dive. The main platform uses th
 | Tokenizer used by inference-perf on the client | Hugging Face `HuggingFaceTB/SmolLM2-135M-Instruct` (tokenizer files only, about 2 MB) | not pinned to a revision | Needed so the tool can count and cut tokens; the simulator has no real model |
 | llm-d upstream dashboards (M10 Grafana) | `https://raw.githubusercontent.com/llm-d/llm-d/v1.0.0/guides/recipes/observability/grafana/dashboards/` | sha256 of each file, checked by `labs/m10/grafana/fetch-upstream.sh` | `llm-d-vllm-overview.json` `c8cf0b40...`, `llm-d-router.json` `9f846525...`, `llm-d-failure-saturation-dashboard.json` `27b3e2c5...`, `llm-d-diagnostic-drilldown-dashboard.json` `66de658d...`, `llm-d-performance-kv-cache.json` `0fedafd9...` (full values in the script) |
 | GuideLLM v0.8.1 and llm-d-benchmark v1.0.0 | named in the lesson | none | Not installed or run in this course |
+| KServe `LLMInferenceService` CRDs (M13 Deep Dive: schema only, release `kserve-llmisvc-crd`, namespace `kserve-crd`; the KServe controller is NOT installed) | `https://github.com/kserve/kserve/releases/download/v0.21.0/helm-chart-kserve-llmisvc-crd-v0.21.0.tgz` (API versions `serving.kserve.io` v1alpha1 and v1alpha2, storage v1alpha2) | sha256 of the `.tgz` `be27803c432cb8db70f1c9c1f72ee8f6d14eaa74393df572212b41f603db081e`, checked by `labs/m13/deep-dive/kserve-crd.sh` (inspected 2026-12-05) | Removed again by `kserve-crd.sh remove` |
 
 ## CRDs (applied with kubectl)
 
