@@ -1,0 +1,54 @@
+{
+  "checks": [
+    {
+      "id": "dd-sample-files",
+      "describe": "The worked sample's report, note and run files are present",
+      "run": "ls labs/m14/sample/report.md labs/m14/sample/incident-note.md labs/m14/sample/results | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([1-9][0-9]+)$"
+      },
+      "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
+      "weight": 1
+    },
+    {
+      "id": "dd-sample-routing",
+      "describe": "The sample's routing runs: three per case, alternating, no failed requests",
+      "run": "(M14_DIR=labs/m14/sample bash labs/m14/accept.sh runs-routing; M14_DIR=labs/m14/sample bash labs/m14/accept.sh alternation-routing; M14_DIR=labs/m14/sample bash labs/m14/accept.sh failures-routing) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^baseline=([3-9]|[1-9][0-9]+) improved=([3-9]|[1-9][0-9]+) switches=([3-9]|[1-9][0-9]+) files=([6-9]|[1-9][0-9]+) errors=0 $"
+      },
+      "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
+      "weight": 1
+    },
+    {
+      "id": "dd-sample-protected",
+      "describe": "The sample's burst runs show interactive protected and background held",
+      "run": "M14_DIR=labs/m14/sample bash labs/m14/accept.sh protected-burst",
+      "assert": {
+        "matches": "^chat_failed=0 agents_held=[1-9][0-9]*$"
+      },
+      "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
+      "weight": 1
+    },
+    {
+      "id": "dd-sample-incident",
+      "describe": "The sample's incident note names the pod and quotes a count from the run file",
+      "run": "M14_DIR=labs/m14/sample bash labs/m14/accept.sh incident-note",
+      "assert": {
+        "matches": "^ok:"
+      },
+      "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
+      "weight": 1
+    },
+    {
+      "id": "dd-sample-report",
+      "describe": "The sample's report has every section, no placeholder and a real screenshot",
+      "run": "(M14_DIR=labs/m14/sample bash labs/m14/accept.sh report-sections; M14_DIR=labs/m14/sample bash labs/m14/accept.sh report-screenshot) | tr '\\n' ' '",
+      "assert": {
+        "matches": "^all sections present found: labs/m14/sample/results/dashboard.png $"
+      },
+      "hint": "The worked sample ships in labs/m14/sample/. If it is missing, pull the labs repository again.",
+      "weight": 1
+    }
+  ]
+}

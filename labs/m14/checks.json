@@ -1,0 +1,254 @@
+{
+  "checks": [
+    {
+      "id": "t1-gateway-programmed",
+      "describe": "Task 1: the gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "hint": "Run `bash labs/m14/status.sh`. A gateway that is missing or not Programmed means the platform is not deployed: see M4 and M5 for the install.",
+      "weight": 2
+    },
+    {
+      "id": "t1-router-ready",
+      "describe": "Task 1: the router (endpoint picker) is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^[1-9][0-9]*$"
+      },
+      "hint": "The router Deployment opsmate-epp has no Ready replica. `kubectl --context kind-opsmate -n opsmate describe deploy opsmate-epp` and its pod's events show why.",
+      "weight": 2
+    },
+    {
+      "id": "t1-model-servers",
+      "describe": "Task 1: three or more model servers are Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Deployment sim has fewer than 3 Ready replicas. If you left it scaled down after an experiment, scale it back to 3.",
+      "weight": 2
+    },
+    {
+      "id": "t1-serves",
+      "describe": "Task 1: a request through the gateway is answered with HTTP 200",
+      "run": "kubectl --context kind-opsmate -n opsmate exec loadclient -- python -c 'import http.client,json;c=http.client.HTTPConnection(\"inference-gateway.opsmate.svc.cluster.local\",80,timeout=10);c.request(\"POST\",\"/v1/completions\",json.dumps({\"model\":\"opsmate-chat\",\"prompt\":\"hello\",\"max_tokens\":2}),{\"content-type\":\"application/json\"});print(c.getresponse().status)'",
+      "assert": {
+        "matches": "^200$"
+      },
+      "hint": "The client pod loadclient is missing, or the gateway does not answer. `bash labs/m14/status.sh` shows which part is down.",
+      "weight": 3
+    },
+    {
+      "id": "t1-traffic-classes",
+      "describe": "Task 1: the two traffic classes (interactive, background) are defined",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferenceobjectives.llm-d.ai -o jsonpath='{range .items[*]}{.metadata.name} {end}' | tr ' ' '\\n' | sort | tr '\\n' ' '",
+      "assert": {
+        "matches": "^background interactive $"
+      },
+      "hint": "Task 3 needs two InferenceObjective objects named interactive and background (M11).",
+      "weight": 1
+    },
+    {
+      "id": "t1-monitoring",
+      "describe": "Task 1: Prometheus and Grafana are running",
+      "run": "echo $(kubectl --context kind-opsmate -n monitoring get deploy prometheus-server -o jsonpath='{.status.readyReplicas}') $(kubectl --context kind-opsmate -n monitoring get deploy grafana -o jsonpath='{.status.readyReplicas}')",
+      "assert": {
+        "matches": "^[1-9][0-9]* [1-9][0-9]*$"
+      },
+      "hint": "The dashboard screenshot in task 3 needs both. Both live in the monitoring namespace (M10).",
+      "weight": 1
+    },
+    {
+      "id": "t2-runs-per-case",
+      "describe": "Task 2: three or more run files per case (baseline-N.json, improved-N.json)",
+      "run": "bash labs/m14/accept.sh runs-routing",
+      "assert": {
+        "matches": "^baseline=([3-9]|[1-9][0-9]+) improved=([3-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Hand in run files named baseline-1.json, baseline-2.json, ... and improved-1.json, ... in labs/m14/results/. The M7 run script writes its files to labs/m7/results/; copy what you hand in.",
+      "weight": 2
+    },
+    {
+      "id": "t2-alternation",
+      "describe": "Task 2: the runs alternate between the two cases",
+      "run": "bash labs/m14/accept.sh alternation-routing",
+      "assert": {
+        "matches": "^switches=([3-9]|[1-9][0-9]+)( .*)?$"
+      },
+      "hint": "The run order, taken from each file's finished_at time, must go back and forth (baseline, improved, baseline, ...), not all of one case first. Re-run so that the order alternates; use the M7 run script, which records finished_at.",
+      "weight": 2
+    },
+    {
+      "id": "t2-two-policies",
+      "describe": "Task 2: the two cases ran under two different router configurations",
+      "run": "bash labs/m14/accept.sh policies-routing",
+      "assert": {
+        "matches": "^differ"
+      },
+      "hint": "Each run file records the router's config in router_config. All baseline runs must share one config, all improved runs another.",
+      "weight": 2
+    },
+    {
+      "id": "t2-no-failed-requests",
+      "describe": "Task 2: zero failed requests in every run",
+      "run": "bash labs/m14/accept.sh failures-routing",
+      "assert": {
+        "matches": "^files=([3-9]|[1-9][0-9]+) errors=0$"
+      },
+      "hint": "A run file shows errors above 0 (or fewer than six files exist). Right after a router change the gateway can return HTTP 500 for a few seconds; wait for good answers before the run and repeat the run.",
+      "weight": 2
+    },
+    {
+      "id": "t3-runs-per-case",
+      "describe": "Task 3: two or more burst runs per case (burst-off-N.jsonl, burst-flow-N.jsonl)",
+      "run": "bash labs/m14/accept.sh runs-burst",
+      "assert": {
+        "matches": "^off=([2-9]|[1-9][0-9]+) flow=([2-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Hand in labs/m14/results/burst-off-1.jsonl, ... (flow control off) and burst-flow-1.jsonl, ... (on). The M11 run script writes to labs/m11/results/; copy and rename what you hand in.",
+      "weight": 2
+    },
+    {
+      "id": "t3-burst-alternation",
+      "describe": "Task 3: the burst runs alternate between off and on",
+      "run": "bash labs/m14/accept.sh alternation-burst",
+      "assert": {
+        "matches": "^switches=([3-9]|[1-9][0-9]+)$"
+      },
+      "hint": "The start times in the run files must alternate off, flow, off, flow. The M11 compare script alternates for you.",
+      "weight": 1
+    },
+    {
+      "id": "t3-both-classes",
+      "describe": "Task 3: every flow run carries both interactive (chat) and background (agent) requests",
+      "run": "bash labs/m14/accept.sh classes-burst",
+      "assert": {
+        "matches": "^[1-9][0-9]* true\\s*$"
+      },
+      "hint": "A flow run must have measured requests of both classes. Use the M11 two-class run script; a run with one class cannot show protection.",
+      "weight": 1
+    },
+    {
+      "id": "t3-flow-recorded",
+      "describe": "Task 3: the flow runs show the router's queue time (flow control was really on)",
+      "run": "bash labs/m14/accept.sh flow-signal",
+      "assert": {
+        "matches": "^[1-9][0-9]* true\\s*$"
+      },
+      "hint": "With flow control on, each answer carries the queue time (queue_ms) in the run file. A file named burst-flow-N with no queue_ms was run with flow control off, or is the wrong file.",
+      "weight": 2
+    },
+    {
+      "id": "t3-flow-control-active",
+      "describe": "Task 3: the router runs a flow-control policy now",
+      "run": "kubectl --context kind-opsmate -n opsmate get configmap opsmate-epp -o json | jq -r '[.data[]] | join(\" \") | if test(\"flowControl\") then \"on\" else \"off\" end'",
+      "assert": {
+        "matches": "^on$"
+      },
+      "hint": "Leave the router on the flow policy when you finish task 3 (and 4). Switch with the M11 policy script.",
+      "weight": 2
+    },
+    {
+      "id": "t3-interactive-protected",
+      "describe": "Task 3: with flow control on, no interactive request failed and background requests were queued or refused",
+      "run": "bash labs/m14/accept.sh protected-burst",
+      "assert": {
+        "matches": "^chat_failed=0 agents_held=[1-9][0-9]*$"
+      },
+      "hint": "Open a burst-flow run file: chat rows must all have status 200, and some agent rows must show a queue time above 100 ms or status 429. If chat requests fail, the policy or the burst is wrong.",
+      "weight": 3
+    },
+    {
+      "id": "t4-incident-visible",
+      "describe": "Task 4: an incident run file shows the injected failure",
+      "run": "bash labs/m14/accept.sh incident-run",
+      "assert": {
+        "matches": "^runs=[1-9][0-9]* with_failures=[1-9][0-9]*$"
+      },
+      "hint": "Hand in the run from labs/m14/inject.sh as labs/m14/results/incident-1.jsonl (with incident-1.event and incident-1.event.log). It must show at least one failed or cut request.",
+      "weight": 2
+    },
+    {
+      "id": "t4-note-matches-run",
+      "describe": "Task 4: the incident note names the pod that was hit and quotes a request count from the run file",
+      "run": "bash labs/m14/accept.sh incident-note",
+      "assert": {
+        "matches": "^ok:"
+      },
+      "hint": "Write labs/m14/incident-note.md from the template. Find the pod name in incident-1.event.log and the counts in the run file (the M12 report script adds them up).",
+      "weight": 3
+    },
+    {
+      "id": "t4-note-complete",
+      "describe": "Task 4: the incident note has no placeholder left, has Impact, Timeline and Cause sections, and says simulated",
+      "run": "bash labs/m14/accept.sh note-clean",
+      "assert": {
+        "matches": "^placeholders=0 sections=3 simulated=([1-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Replace every <<...>> in the template. Keep the three headings Impact, Timeline, Cause. Say that the traffic and model times are simulated.",
+      "weight": 2
+    },
+    {
+      "id": "t4-recovered",
+      "describe": "Task 4: the platform recovered: three Ready model servers and none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq '[.items[] | select(.metadata.deletionTimestamp == null) | select(any(.status.conditions[]?; .type == \"Ready\" and .status == \"True\"))] | length'",
+      "assert": {
+        "matches": "^([3-9]|[1-9][0-9]+)$"
+      },
+      "hint": "`kubectl --context kind-opsmate -n opsmate get pods -l app=sim` shows which pod is not Ready. A killed container restarts by itself; wait for it.",
+      "weight": 1
+    },
+    {
+      "id": "t5-report-sections",
+      "describe": "Task 5: the report keeps every section of the template",
+      "run": "bash labs/m14/accept.sh report-sections",
+      "assert": {
+        "matches": "^all sections present$"
+      },
+      "hint": "Copy labs/m14/report.template.md to labs/m14/report.md and keep its headings: Summary, Baseline, Routing change, Traffic classes, Incident, Production assumptions, What was not tested.",
+      "weight": 2
+    },
+    {
+      "id": "t5-report-complete",
+      "describe": "Task 5: no placeholder is left in the report and it is at least 300 words",
+      "run": "bash labs/m14/accept.sh report-clean",
+      "assert": {
+        "matches": "^placeholders=0 words=([3-9][0-9]{2}|[1-9][0-9]{3,})$"
+      },
+      "hint": "Every <<...>> must be replaced by your text. A report under 300 words cannot carry five tasks with their run files.",
+      "weight": 2
+    },
+    {
+      "id": "t5-report-simulated",
+      "describe": "Task 5: the report says \"simulated\" at least three times",
+      "run": "bash labs/m14/accept.sh report-simulated",
+      "assert": {
+        "matches": "^simulated=([3-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Wherever the report quotes a result, say that it is simulated: in the summary, beside each range, and in the production assumptions.",
+      "weight": 2
+    },
+    {
+      "id": "t5-report-ranges",
+      "describe": "Task 5: the report quotes at least two ranges (lowest to highest)",
+      "run": "bash labs/m14/accept.sh report-ranges",
+      "assert": {
+        "matches": "^ranges=([2-9]|[1-9][0-9]+)$"
+      },
+      "hint": "Quote first-token time or failed requests as a range over your runs, for example 0.8-1.1 s, for the baseline and for the change.",
+      "weight": 1
+    },
+    {
+      "id": "t5-report-screenshot",
+      "describe": "Task 5: the report names a dashboard screenshot that exists in labs/m14/results/",
+      "run": "bash labs/m14/accept.sh report-screenshot",
+      "assert": {
+        "matches": "^found:"
+      },
+      "hint": "Save a screenshot of the OpsMate dashboard (Grafana, M10) in labs/m14/results/ and name its file in the report, for example results/dashboard.png. It must be a real image file, over 5 KB.",
+      "weight": 2
+    }
+  ]
+}

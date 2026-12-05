@@ -13,6 +13,6 @@ PODS="$(k get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.dele
 CFG="$(k get deploy opsmate-epp -o jsonpath='{.spec.template.spec.containers[0].args}' | jq -r '. as $a | $a[($a | index("--config-file")) + 1]')"
 mkdir -p "${HERE}/results"
 k exec -i loadclient -- python - --label "${LABEL}" --url "${URL}" --pods "${PODS}" "$@" < "${HERE}/prefix_client.py" > "${HERE}/results/${LABEL}.tmp"
-jq --arg rc "${CFG}" '. + {router_config: $rc}' "${HERE}/results/${LABEL}.tmp" > "${HERE}/results/${LABEL}.json"; rm -f "${HERE}/results/${LABEL}.tmp"
+jq --arg rc "${CFG}" '. + {router_config: $rc, finished_at: (now | floor)}' "${HERE}/results/${LABEL}.tmp" > "${HERE}/results/${LABEL}.json"; rm -f "${HERE}/results/${LABEL}.tmp"
 jq -c '{label, ok, errors, router_config, per_pod: (.per_pod_requests | map(.)), hit_ratio, cold_requests, pods_per_family_mean, maxQ: .max_waiting_any_pod, ttft_p50: .ttft_seconds_SIMULATED.p50, ttft_p95: .ttft_seconds_SIMULATED.p95}' "${HERE}/results/${LABEL}.json"
 echo "saved labs/m7/results/${LABEL}.json"

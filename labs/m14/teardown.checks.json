@@ -1,0 +1,184 @@
+{
+  "checks": [
+    {
+      "id": "td-router-single-default",
+      "describe": "The router is one replica, policy default, strategy Recreate (the M6 end state)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o json | jq -r '[.spec.replicas, .spec.strategy.type, (.spec.template.spec.containers[0].args | index(\"--config-file\") as $i | .[$i + 1])] | join(\" \")'",
+      "assert": {
+        "matches": "^1 Recreate /config/default-plugins.yaml$"
+      },
+      "weight": 3,
+      "hint": "The router is one replica, policy default, strategy Recreate (the M6 end state): see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-router-ready",
+      "describe": "The router is Ready (1/1)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy opsmate-epp -o jsonpath='{.status.readyReplicas}/{.spec.replicas}'",
+      "assert": {
+        "matches": "^1/1$"
+      },
+      "weight": 2,
+      "hint": "The router is Ready (1/1): see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-only-one-router-pod",
+      "describe": "Exactly one router pod, none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l llm-d-router-gateway=opsmate-epp -o json | jq '[.items[] | select(.metadata.deletionTimestamp == null)] | length'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1,
+      "hint": "Exactly one router pod, none terminating: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-release-deployed",
+      "describe": "Helm release opsmate is deployed",
+      "run": "helm --kube-context kind-opsmate -n opsmate status opsmate -o json | jq -r .info.status",
+      "assert": {
+        "matches": "^deployed$"
+      },
+      "weight": 2,
+      "hint": "Helm release opsmate is deployed: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-sims-base",
+      "describe": "The sims run the base manifest: three Ready, five flags, readiness on /health, no liveness probe, strategy RollingUpdate with the default percentages",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '[.status.readyReplicas, (.spec.template.spec.containers[0].args | length), .spec.template.spec.containers[0].readinessProbe.httpGet.path, (.spec.template.spec.containers[0].livenessProbe | tostring), .spec.strategy.type, (.spec.strategy.rollingUpdate.maxSurge | tostring), (.spec.template.spec.terminationGracePeriodSeconds | tostring)] | join(\" \")'",
+      "assert": {
+        "matches": "^3 5 /health null RollingUpdate 25% 30$"
+      },
+      "weight": 3,
+      "hint": "The sims run the base manifest: three Ready, five flags, readiness on /health, no liveness probe, strategy RollingUpdate with the default percentages: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-only-base-pods",
+      "describe": "Exactly three sim pods, none terminating",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -l app=sim -o json | jq -r '[.items[] | select(.metadata.deletionTimestamp == null)] | length'",
+      "assert": {
+        "matches": "^3$"
+      },
+      "weight": 2,
+      "hint": "Exactly three sim pods, none terminating: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-gateway-programmed",
+      "describe": "Gateway inference-gateway is Programmed",
+      "run": "kubectl --context kind-opsmate -n opsmate get gateway inference-gateway -o jsonpath='{.status.conditions[?(@.type==\"Programmed\")].status}'",
+      "assert": {
+        "matches": "^True$"
+      },
+      "weight": 1,
+      "hint": "Gateway inference-gateway is Programmed: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-gateway-pod-ready",
+      "describe": "The gateway proxy pod is Ready",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy inference-gateway -o jsonpath='{.status.readyReplicas}'",
+      "assert": {
+        "matches": "^1$"
+      },
+      "weight": 1,
+      "hint": "The gateway proxy pod is Ready: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-monitoring",
+      "describe": "No monitoring namespace and no KEDA",
+      "run": "kubectl --context kind-opsmate get ns -o name | grep -c -E '^namespace/(monitoring|keda)$' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "No monitoring namespace and no KEDA: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-clients",
+      "describe": "No client pod is left in the opsmate namespace",
+      "run": "kubectl --context kind-opsmate -n opsmate get pods -o name | grep -v -E '^pod/(sim-|inference-gateway-|opsmate-epp-)' | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "No client pod is left in the opsmate namespace: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-port-forward",
+      "describe": "No kubectl port-forward process for this cluster",
+      "run": "ps aux | grep -c '[c]ontext kind-opsmate.*port-forward' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "No kubectl port-forward process for this cluster: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-stray-processes",
+      "describe": "No lab script or probe is still running on your machine",
+      "run": "ps aux | grep -c -E '[l]abs/m12/(event|compare|rollout|rollout-compare|fault|router|pdb-demo|deep-dive/[a-z-]+)\\.sh' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "No lab script or probe is still running on your machine: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-helm-drift",
+      "describe": "The router objects match the Helm release (nothing patched by hand)",
+      "run": "helm --kube-context kind-opsmate -n opsmate get manifest opsmate | kubectl --context kind-opsmate diff -f - >/dev/null 2>&1; echo $?",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 2,
+      "hint": "The router objects match the Helm release (nothing patched by hand): see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-flow-control-off",
+      "describe": "Flow control is off in the router config",
+      "run": "kubectl --context kind-opsmate -n opsmate get configmap opsmate-epp -o json | jq -r '.data | to_entries[] | .value' | grep -c -E 'featureGates|flowControl:' || true",
+      "assert": {
+        "matches": "^0$"
+      },
+      "weight": 1,
+      "hint": "Flow control is off in the router config: see the M6 end state in the starting-state table (bash labs/m14/status.sh)."
+    },
+    {
+      "id": "td-no-objectives",
+      "describe": "The two traffic classes are removed",
+      "run": "kubectl --context kind-opsmate -n opsmate get inferenceobjectives.llm-d.ai -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "hint": "Run bash labs/m14/catch-up.sh again.",
+      "weight": 1
+    },
+    {
+      "id": "td-no-tokenizer",
+      "describe": "The tokenizer service from the routing task is gone",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy vllm-render --ignore-not-found -o name | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^0$"
+      },
+      "hint": "Run bash labs/m14/catch-up.sh again.",
+      "weight": 1
+    },
+    {
+      "id": "td-sims-plain",
+      "describe": "The model servers have the base flags again (no simulated KV cache)",
+      "run": "kubectl --context kind-opsmate -n opsmate get deploy sim -o json | jq -r '.spec.template.spec.containers[0].args | length'",
+      "assert": {
+        "matches": "^5$"
+      },
+      "hint": "catch-up.sh deletes and re-creates the Deployment; patched flags come back only if it did not run.",
+      "weight": 1
+    },
+    {
+      "id": "td-m14-files-kept",
+      "describe": "Your files in labs/m14/results are kept (the Teardown does not delete them)",
+      "run": "ls labs/m14/results | wc -l | tr -d ' '",
+      "assert": {
+        "matches": "^([1-9][0-9]*)$"
+      },
+      "hint": "The Teardown never touches labs/m14/results. If it is empty you have not handed anything in yet.",
+      "weight": 1
+    }
+  ]
+}
